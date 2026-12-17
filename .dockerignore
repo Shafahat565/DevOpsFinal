@@ -1,0 +1,25 @@
+# Keep build context small, fast, and free of secrets or local artifacts
+.git/
+.github/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.env
+.env.*
+!.env.example
+mongo-data/
+witness_data/
+backups/
+logs/
+*.log
+*.pdf
+*.docx
+k8s/
+infra/
+monitoring/
+Jenkinsfile
+docker-compose.yml
+DEVOPS_COMPLETE_GUIDE.md

@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block content %}
+<h1>Findings</h1><p class="muted sub">Current state of every rule failure (the <code>findings_current</code> cache, rebuilt from the ledger).</p>
+<div class="chips" style="margin-bottom:12px">
+<a href="{{ url_for('findings', status=status) }}" class="{{ 'on' if not stage }}">All {{ total_open }}</a>
+{% for s in ['Inform','Optimize','Operate'] %}<a href="{{ url_for('findings', stage=s, status=status) }}" class="{{ 'on' if stage==s }}">{{ s }} {{ counts[s] }}</a>{% endfor %}
+<a href="{{ url_for('findings', stage=stage, status='OPEN') }}" class="{{ 'on' if status=='OPEN' }}">Open</a><a href="{{ url_for('findings', stage=stage, status='ALL') }}" class="{{ 'on' if status=='ALL' }}">Open + fixed</a></div>
+<div class="card"><table><tr><th>Rule</th><th>Check</th><th>Stage</th><th>Severity</th><th>Resource</th><th>Detail</th><th>Saving / mo</th><th>Status</th></tr>
+{% for f in rows %}<tr><td><a href="{{ url_for('hist', record=f.recordId) }}">{{ f.rule }}</a></td><td>{{ rules[f.rule].title }}</td><td>{{ f.stage }}</td><td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td><td>{{ f.resource }}</td><td class="muted">{{ f.detail }}</td><td>{% if f.monthlySaving %}${{ '%.0f'|format(f.monthlySaving) }}{% else %}-{% endif %}</td><td><span class="pill {{ f.status }}">{{ f.status }}</span></td></tr>
+{% else %}<tr><td colspan="8" class="muted">Nothing here. Run a scan first.</td></tr>{% endfor %}</table></div>
+<details style="margin-top:14px"><summary>What do the rules mean?</summary><div class="card" style="margin-top:8px"><table><tr><th>Rule</th><th>Why it matters</th><th>Typical fix</th></tr>
+{% for r in rules.values() %}<tr><td>{{ r.id }}</td><td>{{ r.why }}</td><td>{{ r.fix }}</td></tr>{% endfor %}</table></div></details>
+{% endblock %}

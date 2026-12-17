@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block content %}
+<h1>Dashboard</h1><p class="muted sub">Project <b>{{ project }}</b>{% if last %} · latest scan #{{ last.scanNo }} at {{ last.ts|tm }} UTC{% endif %}</p>
+{% if verify %}<div class="banner {{ 'ok' if verify.ok else 'bad' }}">{% if verify.ok %}✔ Integrity OK: {{ verify.layer2.ok }} sealed batch(es) and {{ verify.layer1.events }} events match the witness{% else %}✖ TAMPERING OR DAMAGE DETECTED: {{ verify.layer2.problems|length }} batch problem(s), {{ verify.layer1.issues|length }} chain issue(s). Open the Integrity page.{% endif %} <span class="muted" style="font-weight:400">· checked {{ verify.finishedAt|tm }}</span></div>
+{% else %}<div class="banner neutral">Integrity not verified yet in this session. Open the Integrity page and press “Verify now”.</div>{% endif %}
+{% if not last %}<div class="card"><h2>No scan yet</h2><p>Load the demo data, then run a scan.</p>{% include "_controls.html" %}</div>{% else %}
+<div class="grid kpis">
+<div class="card" style="text-align:center">{{ gauge }}<div class="l muted">FinOps health score</div></div>
+<div class="card kpi"><div class="l">Spend this month</div><div class="v {{ 'red' if budget.variancePct>0 else 'green' }}">${{ '{:,.0f}'.format(budget.spent) }}</div><div class="l">forecast ${{ '{:,.0f}'.format(budget.forecast) }} vs budget ${{ '{:,.0f}'.format(budget.budget) }} ({{ '%+.0f'|format(budget.variancePct) }} %)</div></div>
+<div class="card kpi"><div class="l">Potential saving</div><div class="v green">${{ '{:,.0f}'.format(last.estimatedMonthlySaving) }}</div><div class="l">per month (estimate)</div></div>
+<div class="card kpi"><div class="l">Tag coverage</div><div class="v {{ 'green' if coverage>=90 else 'orange' }}">{{ coverage }} %</div><div class="l">goal: 90 % or more</div></div>
+<div class="card kpi"><div class="l">Open findings</div><div class="v navy">{{ last.open }}</div><div class="l">{{ last.bySeverity.High }} high · {{ last.bySeverity.Medium }} medium · {{ last.bySeverity.Low }} low</div></div></div>
+<div class="grid two" style="margin-top:14px">
+<div class="card"><h2>Score of the last scans</h2>{{ trend }}</div>
+<div class="card"><h2>Fix these first</h2><table><tr><th>Rule</th><th>Resource</th><th>Severity</th><th>Saving / mo</th></tr>
+{% for f in top %}<tr><td><a href="{{ url_for('hist', record=f.recordId) }}">{{ f.rule }}</a></td><td>{{ f.resource }}<div class="muted">{{ rules[f.rule].title }}</div></td><td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td><td>{% if f.monthlySaving %}${{ '%.0f'|format(f.monthlySaving) }}{% else %}-{% endif %}</td></tr>{% endfor %}</table>
+<p style="margin:10px 0 0"><a href="{{ url_for('findings') }}">All findings →</a></p></div></div>
+<div class="card" style="margin-top:14px"><h2>Demo controls</h2>{% include "_controls.html" %}</div>{% endif %}
+{% endblock %}

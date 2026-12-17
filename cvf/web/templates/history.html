@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block content %}
+<h1>Finding history</h1><p class="muted sub">The hash chain of one finding: every event points back to the previous one.</p>
+<form method="get" class="card" style="margin-bottom:14px"><input type="text" name="record" size="46" value="{{ rid }}" list="recs" placeholder="demo-co/FO-04/vm-dev-02"><datalist id="recs">{% for k in known %}<option value="{{ k }}">{% endfor %}</datalist> <button class="navy">Show</button></form>
+{% if events %}<div class="card"><h2>{{ rid }}</h2><table><tr><th>Seq</th><th>Type</th><th>When (UTC)</th><th>Actor</th><th>prevHash</th><th>entryHash</th><th>Chain</th></tr>
+{% for e in events %}<tr class="{{ 'bad' if e.seq in bad }}"><td>{{ e.seq }}</td><td>{{ e.type }}</td><td>{{ e.ts|tm }}</td><td>{{ e.actor }}</td><td class="mono">{{ e.prevHash|short(10) }}</td><td class="mono">{{ e.entryHash|short(10) }}</td><td>{% if e.seq in bad %}<span class="pill crit">BROKEN</span>{% else %}<span class="pill ok">OK</span>{% endif %}</td></tr>{% endfor %}</table>
+<p class="muted" style="margin:10px 0 0">Latest payload: <code>{{ events[-1].payload }}</code></p></div>
+{% elif rid %}<div class="card muted">No events for this record.</div>{% endif %}{% endblock %}

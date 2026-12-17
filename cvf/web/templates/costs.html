@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block content %}
+<h1>Costs</h1><p class="muted sub">Everything on this page is an aggregation pipeline over <code>cost_items</code>.</p>
+{% if budget.variancePct > 0 %}<div class="banner bad">Spend so far this month is ${{ '{:,.0f}'.format(budget.spent) }}; the forecast for the whole month is ${{ '{:,.0f}'.format(budget.forecast) }} against a budget of ${{ '{:,.0f}'.format(budget.budget) }} ({{ '%+.0f'|format(budget.variancePct) }} %){% if not budget.alertThreshold %} and no budget alert is set (FO-02){% endif %}.</div>{% endif %}
+<div class="grid cols2"><div class="card"><h2>Monthly cost by service</h2>{{ stacked }}<div class="legend">{% for k,c in colors.items() %}<span><i style="background:{{ c }}"></i>{{ k }}</span>{% endfor %}</div></div>
+<div class="card"><h2>Who pays? Spend by <code>project</code> tag (last 30 days)</h2><table><tr><th>Project tag</th><th>Resources</th><th>Cost</th></tr>
+{% for a in alloc %}<tr class="{{ 'bad' if a.project=='UNTAGGED' }}"><td>{{ a.project }}</td><td>{{ a.resources }}</td><td>${{ '{:,.0f}'.format(a.cost) }}</td></tr>{% endfor %}</table>
+<p class="muted" style="margin:8px 0 0">Uses <code>$lookup</code> to join cost rows with the resource inventory. UNTAGGED = nobody can be asked to fix it.</p></div></div>
+<div class="card" style="margin-top:14px"><h2>Daily cost, last 30 days</h2>{{ linec }}</div>
+<div class="card" style="margin-top:14px"><h2>Waste found: potential saving ${{ '{:,.0f}'.format(saving) }} per month</h2><table><tr><th>Resource</th><th>Problem</th><th>Rule</th><th>Saving / mo</th></tr>
+{% for w in waste %}<tr><td>{{ w.resource }}</td><td class="muted">{{ w.detail }}</td><td><a href="{{ url_for('hist', record=w.recordId) }}">{{ w.rule }}</a></td><td>${{ '%.0f'|format(w.monthlySaving) }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No open waste findings.</td></tr>{% endfor %}</table></div>
+{% endblock %}

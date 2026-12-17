@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: "ChainVault FinOps"
+    orgId: 1
+    folder: "ChainVault"
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 15
+    options:
+      path: /etc/grafana/provisioning/dashboards

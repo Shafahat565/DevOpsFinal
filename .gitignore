@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.venv-ci/
+venv/
+mongo-data/
+witness_data/
+backups/
+logs/
+*.log
+.env
+.env.*
+!.env.example
+.pytest_cache/
+k8s/02-secret.yaml

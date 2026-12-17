@@ -1,0 +1,24 @@
+# =============================================================================
+# HorizontalPodAutoscaler (HPA)
+# Automatically scales chainvault-web between 2 and 6 replicas when average
+# CPU utilization crosses 70%.
+# =============================================================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: chainvault-web-hpa
+  namespace: chainvault
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: chainvault-web
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

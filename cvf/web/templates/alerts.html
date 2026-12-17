@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block content %}
+<h1>Alerts</h1><p class="muted sub">Raised by the change-stream monitor when anything touches the ledger other than an insert.</p>
+<div class="card"><table><tr><th>Time (UTC)</th><th>Severity</th><th>Kind</th><th>Detail</th><th>Ack</th></tr>
+{% for a in rows %}<tr class="{{ 'bad' if a.severity=='critical' and not a.ack }}"><td>{{ a.ts|tm }}</td><td><span class="pill {{ {'critical':'crit','warning':'warn','info':'info'}[a.severity] }}">{{ a.severity }}</span></td><td>{{ a.kind }}</td><td class="muted">{{ a.detail }}{% if a.expected %} (expected: recovery running){% endif %}</td><td>{{ '✔' if a.ack else '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No alerts. (Start <code>python scripts/run_monitor.py</code> to watch the ledger.)</td></tr>{% endfor %}</table></div>{% endblock %}

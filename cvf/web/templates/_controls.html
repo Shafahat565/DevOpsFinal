@@ -1,0 +1,4 @@
+<div class="actions">
+{% for name,label,cls,perm in [('load','1 · Load demo data','ghost','load'),('scan','2 · Run scan','','scan'),('fix1','3 · Apply quick fixes','ghost','fix1'),('fix2','Apply all fixes','ghost','fix2'),('seal','Seal now','navy','seal')] %}
+{% if can(perm) %}<form class="inline" method="post" action="{{ url_for('action', name=name) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ cls }}">{{ label }}</button></form>{% endif %}{% endfor %}
+</div><p class="muted" style="margin:8px 0 0">Typical order: load → scan → apply fixes → scan again → seal → open Integrity and verify.</p>

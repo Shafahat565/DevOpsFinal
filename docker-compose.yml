@@ -1,0 +1,124 @@
+# =============================================================================
+# ChainVault FinOps — Multi-Service Docker Compose Stack
+# Services:
+#   1. mongodb    : MongoDB 7 single-node replica set (rs0) for transactions
+#   2. witness    : Cryptographic anchor microservice (port 9100)
+#   3. web        : Flask FinOps web application + /health + /metrics (port 5000)
+#   4. prometheus : Metrics scraper (port 9090)
+#   5. grafana    : Metrics visualization dashboard (port 3000)
+# =============================================================================
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: chainvault-mongo
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: >
+        mongosh --quiet --eval "
+        try { rs.status().ok }
+        catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongodb:27017'}]}).ok }
+        "
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - chainvault-net
+
+  witness:
+    build:
+      context: .
+      dockerfile: Dockerfile.witness
+    image: chainvault-witness:latest
+    container_name: chainvault-witness
+    ports:
+      - "9100:9100"
+    environment:
+      WITNESS_SECRET: ${WITNESS_SECRET:-witness-signing-secret-change-me}
+      CV_WITNESS_WRITE_TOKEN: ${CV_WITNESS_WRITE_TOKEN:-sealer-token-change-me}
+      CV_WITNESS_READ_TOKEN: ${CV_WITNESS_READ_TOKEN:-reader-token-change-me}
+    volumes:
+      - witness_data:/data
+    restart: unless-stopped
+    networks:
+      - chainvault-net
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: chainvault-web:latest
+    container_name: chainvault-web
+    ports:
+      - "5000:5000"
+    environment:
+      CV_MONGO_URI: mongodb://mongodb:27017/?replicaSet=rs0
+      CV_DELAYED_URI: mongodb://mongodb:27017/?directConnection=true
+      CV_DB_NAME: ${CV_DB_NAME:-chainvault_finops}
+      CV_USE_MAJORITY: "true"
+      CV_WITNESS_URL: http://witness:9100
+      CV_WITNESS_WRITE_TOKEN: ${CV_WITNESS_WRITE_TOKEN:-sealer-token-change-me}
+      CV_WITNESS_READ_TOKEN: ${CV_WITNESS_READ_TOKEN:-reader-token-change-me}
+      CV_BACKUP_DIR: /app/backups
+      CV_PROJECT: ${CV_PROJECT:-demo-co}
+      CV_SECRET_KEY: ${CV_SECRET_KEY:-dev-only-change-me}
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+    volumes:
+      - backups_data:/app/backups
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      witness:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - chainvault-net
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: chainvault-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - web
+    restart: unless-stopped
+    networks:
+      - chainvault-net
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: chainvault-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin123}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana-provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - chainvault-net
+
+volumes:
+  mongo_data:
+  witness_data:
+  backups_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  chainvault-net:
+    driver: bridge

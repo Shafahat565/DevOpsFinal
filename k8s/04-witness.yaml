@@ -1,0 +1,79 @@
+# =============================================================================
+# Independent Witness Microservice (Deployment + PersistentVolumeClaim + Service)
+# =============================================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: witness-pvc
+  namespace: chainvault
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chainvault-witness
+  namespace: chainvault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: chainvault-witness
+  template:
+    metadata:
+      labels:
+        app: chainvault-witness
+    spec:
+      containers:
+        - name: witness
+          # Replace <DOCKER_USER> with your Docker Hub username before applying
+          image: <DOCKER_USER>/chainvault-witness:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 9100
+          envFrom:
+            - secretRef:
+                name: chainvault-secrets
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 9100
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 9100
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: witness-data
+              mountPath: /data
+      volumes:
+        - name: witness-data
+          persistentVolumeClaim:
+            claimName: witness-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: witness-svc
+  namespace: chainvault
+spec:
+  type: ClusterIP
+  selector:
+    app: chainvault-witness
+  ports:
+    - name: http
+      port: 9100
+      targetPort: 9100

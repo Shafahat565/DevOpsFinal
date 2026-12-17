@@ -1,0 +1,88 @@
+# =============================================================================
+# ChainVault FinOps — GitHub Actions CI/CD Pipeline
+# Aligns with CSC418 Chapters 2 & 7:
+#   - Every push & pull request runs automated pytest suite + Docker build check
+#   - Merges to main tag with commit SHA (immutable), push to Docker Hub,
+#     and optionally roll out to Kubernetes (AKS)
+# =============================================================================
+
+name: ChainVault CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    name: Build & Automated Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run automated pytest suite (41 tests)
+        run: pytest -v
+
+      - name: Verify Docker images build cleanly
+        run: |
+          docker build -f Dockerfile -t chainvault-web:${{ github.sha }} .
+          docker build -f Dockerfile.witness -t chainvault-witness:${{ github.sha }} .
+
+  release-and-deploy:
+    name: Push Images & Deploy to Kubernetes
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        if: ${{ secrets.DOCKER_USER != '' && secrets.DOCKER_TOKEN != '' }}
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Build & Push immutable commit-SHA images
+        if: ${{ secrets.DOCKER_USER != '' && secrets.DOCKER_TOKEN != '' }}
+        run: |
+          docker build -f Dockerfile \
+            -t ${{ secrets.DOCKER_USER }}/chainvault-web:${{ github.sha }} \
+            -t ${{ secrets.DOCKER_USER }}/chainvault-web:latest .
+          docker push ${{ secrets.DOCKER_USER }}/chainvault-web:${{ github.sha }}
+          docker push ${{ secrets.DOCKER_USER }}/chainvault-web:latest
+
+          docker build -f Dockerfile.witness \
+            -t ${{ secrets.DOCKER_USER }}/chainvault-witness:${{ github.sha }} \
+            -t ${{ secrets.DOCKER_USER }}/chainvault-witness:latest .
+          docker push ${{ secrets.DOCKER_USER }}/chainvault-witness:${{ github.sha }}
+          docker push ${{ secrets.DOCKER_USER }}/chainvault-witness:latest
+
+      - name: Deploy rolling update to Kubernetes (AKS)
+        if: ${{ secrets.KUBE_CONFIG_DATA != '' && secrets.DOCKER_USER != '' }}
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG_DATA }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+          kubectl set image deployment/chainvault-web \
+            web=${{ secrets.DOCKER_USER }}/chainvault-web:${{ github.sha }} \
+            -n chainvault
+          kubectl set image deployment/chainvault-witness \
+            witness=${{ secrets.DOCKER_USER }}/chainvault-witness:${{ github.sha }} \
+            -n chainvault
+          kubectl rollout status deployment/chainvault-web -n chainvault --timeout=180s
+          kubectl rollout status deployment/chainvault-witness -n chainvault --timeout=120s

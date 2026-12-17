@@ -1,0 +1,30 @@
+# =============================================================================
+# ChainVault FinOps — Independent Witness Microservice Dockerfile
+# Stores cryptographic Merkle-root anchors in SQLite on a persistent volume.
+# =============================================================================
+
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
+
+WORKDIR /app
+
+# Copy only the witness package (uses Python stdlib only — zero pip dependencies!)
+COPY witness/ ./witness/
+
+# Create least-privilege non-root user and persistent data directory
+RUN useradd --create-home --shell /bin/bash witnessuser \
+    && mkdir -p /data \
+    && chown -R witnessuser:witnessuser /app /data
+
+USER witnessuser
+
+EXPOSE 9100
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/health', timeout=3)" || exit 1
+
+# Bind to 0.0.0.0 so the web container and Kubernetes Services can reach it
+CMD ["python", "-m", "witness.witness_server", "--host", "0.0.0.0", "--port", "9100", "--db", "/data/witness.db"]
