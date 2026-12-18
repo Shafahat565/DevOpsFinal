@@ -1,16 +1,41 @@
+# Python
 __pycache__/
 *.pyc
 *.pyo
 .venv/
 .venv-ci/
 venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local runtime data & databases
 mongo-data/
 witness_data/
 backups/
 logs/
 *.log
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Secrets & credentials (NEVER commit real secrets)
 .env
 .env.*
 !.env.example
-.pytest_cache/
 k8s/02-secret.yaml
+kubeconfig
+*.kubeconfig
+.kube/
+*.pem
+*.key
+id_rsa*
+*.tfstate
+*.tfstate.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
