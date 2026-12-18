@@ -1,9 +1,10 @@
 # =============================================================================
 # ChainVault FinOps — GitHub Actions CI/CD Pipeline
-# Aligns with CSC418 Chapters 2 & 7:
-#   - Every push & pull request runs automated pytest suite + Docker build check
-#   - Merges to main tag with commit SHA (immutable), push to Docker Hub,
-#     and optionally roll out to Kubernetes (AKS)
+# Aligns with CSC418 Chapters 2, 3 & 7:
+#   - Every push & pull request checks secret hygiene, runs pytest (41 tests),
+#     and verifies both Docker images build cleanly
+#   - Merges to main tag with immutable commit SHA, push to Docker Hub, and
+#     optionally roll out to Kubernetes (AKS) when repository secrets are set
 # =============================================================================
 
 name: ChainVault CI/CD Pipeline
@@ -14,13 +15,30 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-and-test:
     name: Build & Automated Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
+
+      - name: Secret hygiene check
+        run: |
+          if git ls-files | grep -Eq '(^|/)\.env$|(^|/)k8s/02-secret\.yaml$|\.pem$|\.key$|id_rsa'; then
+            echo "::error::Forbidden secret or private key file is tracked in Git!"
+            git ls-files | grep -E '(^|/)\.env$|(^|/)k8s/02-secret\.yaml$|\.pem$|\.key$|id_rsa'
+            exit 1
+          fi
+          echo "Secret hygiene check passed — no forbidden files tracked."
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -34,55 +52,83 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Run automated pytest suite (41 tests)
-        run: pytest -v
+        run: pytest -v --tb=short
 
       - name: Verify Docker images build cleanly
         run: |
-          docker build -f Dockerfile -t chainvault-web:${{ github.sha }} .
-          docker build -f Dockerfile.witness -t chainvault-witness:${{ github.sha }} .
+          docker build -f Dockerfile -t "chainvault-web:${{ github.sha }}" .
+          docker build -f Dockerfile.witness -t "chainvault-witness:${{ github.sha }}" .
+
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "### ChainVault CI Check"
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Ref: \`${{ github.ref }}\`"
+            echo "- Automated tests & Docker builds executed."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   release-and-deploy:
     name: Push Images & Deploy to Kubernetes
     needs: build-and-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOCKER_USER: ${{ secrets.DOCKER_USER }}
+      DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
+      KUBE_CONFIG_DATA: ${{ secrets.KUBE_CONFIG_DATA }}
+      IMAGE_TAG: ${{ github.sha }}
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
 
+      - name: Notice when Docker Hub secrets are not configured
+        if: env.DOCKER_USER == '' || env.DOCKER_TOKEN == ''
+        run: |
+          echo "::notice::Skipping Docker Hub push — configure DOCKER_USER and DOCKER_TOKEN repository secrets to enable automated releases."
+
       - name: Log in to Docker Hub
-        if: ${{ secrets.DOCKER_USER != '' && secrets.DOCKER_TOKEN != '' }}
+        if: env.DOCKER_USER != '' && env.DOCKER_TOKEN != ''
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USER }}
           password: ${{ secrets.DOCKER_TOKEN }}
 
       - name: Build & Push immutable commit-SHA images
-        if: ${{ secrets.DOCKER_USER != '' && secrets.DOCKER_TOKEN != '' }}
+        if: env.DOCKER_USER != '' && env.DOCKER_TOKEN != ''
         run: |
           docker build -f Dockerfile \
-            -t ${{ secrets.DOCKER_USER }}/chainvault-web:${{ github.sha }} \
-            -t ${{ secrets.DOCKER_USER }}/chainvault-web:latest .
-          docker push ${{ secrets.DOCKER_USER }}/chainvault-web:${{ github.sha }}
-          docker push ${{ secrets.DOCKER_USER }}/chainvault-web:latest
+            -t "${DOCKER_USER}/chainvault-web:${IMAGE_TAG}" \
+            -t "${DOCKER_USER}/chainvault-web:latest" .
+          docker push "${DOCKER_USER}/chainvault-web:${IMAGE_TAG}"
+          docker push "${DOCKER_USER}/chainvault-web:latest"
 
           docker build -f Dockerfile.witness \
-            -t ${{ secrets.DOCKER_USER }}/chainvault-witness:${{ github.sha }} \
-            -t ${{ secrets.DOCKER_USER }}/chainvault-witness:latest .
-          docker push ${{ secrets.DOCKER_USER }}/chainvault-witness:${{ github.sha }}
-          docker push ${{ secrets.DOCKER_USER }}/chainvault-witness:latest
+            -t "${DOCKER_USER}/chainvault-witness:${IMAGE_TAG}" \
+            -t "${DOCKER_USER}/chainvault-witness:latest" .
+          docker push "${DOCKER_USER}/chainvault-witness:${IMAGE_TAG}"
+          docker push "${DOCKER_USER}/chainvault-witness:latest"
+
+      - name: Notice when Kubernetes secret is not configured
+        if: env.KUBE_CONFIG_DATA == '' || env.DOCKER_USER == ''
+        run: |
+          echo "::notice::Skipping AKS rollout — configure KUBE_CONFIG_DATA and DOCKER_USER repository secrets to enable automated Kubernetes deployment."
 
       - name: Deploy rolling update to Kubernetes (AKS)
-        if: ${{ secrets.KUBE_CONFIG_DATA != '' && secrets.DOCKER_USER != '' }}
+        if: env.KUBE_CONFIG_DATA != '' && env.DOCKER_USER != ''
         run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG_DATA }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
+          trap 'rm -f "$HOME/.kube/config"' EXIT
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBE_CONFIG_DATA" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
           kubectl set image deployment/chainvault-web \
-            web=${{ secrets.DOCKER_USER }}/chainvault-web:${{ github.sha }} \
+            "web=${DOCKER_USER}/chainvault-web:${IMAGE_TAG}" \
             -n chainvault
           kubectl set image deployment/chainvault-witness \
-            witness=${{ secrets.DOCKER_USER }}/chainvault-witness:${{ github.sha }} \
+            "witness=${DOCKER_USER}/chainvault-witness:${IMAGE_TAG}" \
             -n chainvault
           kubectl rollout status deployment/chainvault-web -n chainvault --timeout=180s
           kubectl rollout status deployment/chainvault-witness -n chainvault --timeout=120s
