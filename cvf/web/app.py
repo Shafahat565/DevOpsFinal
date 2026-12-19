@@ -7,11 +7,11 @@ from flask import Flask, Response, abort, flash, jsonify, redirect, render_templ
 from .. import clock
 from ..config import get_settings
 from ..db import Store
-from ..finops import analytics, datagen, rules, scanner
+from ..finops import analytics, datagen, live_rates, rules, scanner
 from ..integrity import backup, recovery, sealer, verifier
 from ..integrity.witness_client import WitnessClient
 from ..ledger import history, verify_chains
-from ..schema import check_password
+from ..schema import check_password, hash_password
 from . import charts
 
 ROLE_CAN = {"load": {"analyst", "admin"}, "fix1": {"analyst", "admin"}, "fix2": {"analyst", "admin"}, "scan": {"analyst", "admin"},
@@ -35,7 +35,7 @@ def default_sources(settings):
     return out
 
 
-def create_app(store=None, witness=None, sources_factory=None, settings=None):
+def create_app(store=None, witness=None, sources_factory=None, settings=None, rates_fetcher=None):
     settings = settings or get_settings()
     app = Flask(__name__)
     app.secret_key = settings.secret_key
@@ -90,6 +90,35 @@ def create_app(store=None, witness=None, sources_factory=None, settings=None):
             flash("Wrong username or password.", "error")
         return render_template("login.html")
 
+    @app.route("/register", methods=["GET", "POST"])
+    def register():
+        if user():
+            return redirect(url_for("dashboard"))
+        if request.method == "POST":
+            uname = (request.form.get("username") or "").strip().lower()
+            pw = request.form.get("password") or ""
+            confirm = request.form.get("confirm") or ""
+            role = request.form.get("role", "analyst")
+            if role not in ("analyst", "reviewer"):
+                role = "analyst"
+            if len(uname) < 3 or not uname.replace("_", "").replace("-", "").isalnum():
+                flash("Username must be at least 3 letters/numbers.", "error")
+            elif len(pw) < 6:
+                flash("Password must be at least 6 characters.", "error")
+            elif pw != confirm:
+                flash("Passwords do not match.", "error")
+            elif store.users.find_one({"username": uname}):
+                flash("That username is already taken.", "error")
+            else:
+                salt, h = hash_password(pw)
+                store.users.insert_one({"username": uname, "role": role, "salt": salt, "pwHash": h})
+                session.clear()
+                session["user"] = {"name": uname, "role": role}
+                session["csrf"] = secrets.token_hex(16)
+                flash(f"Welcome {uname}! Your {role} account is ready.", "ok")
+                return redirect(url_for("dashboard"))
+        return render_template("register.html")
+
     @app.route("/logout")
     def logout():
         session.clear()
@@ -135,6 +164,135 @@ def create_app(store=None, witness=None, sources_factory=None, settings=None):
                                                       (store.budgets.find_one({"project": project}) or {}).get("monthlyBudget")),
                                linec=charts.line(daily, spikes), alloc=analytics.cost_by_project_tag(store, project, clock.days_ago(29)),
                                waste=waste, saving=round(sum(w["monthlySaving"] for w in waste), 2), colors=SERVICE_COLORS)
+
+    @app.route("/rates")
+    @login_required
+    def rates():
+        region = request.args.get("region", "eastasia")
+        currency = request.args.get("currency", "USD").upper()
+        refresh = request.args.get("refresh", "") in ("1", "true", "yes")
+        data = live_rates.get_live_cloud_rates(region=region, currency=currency,
+                                               force_refresh=refresh, fetcher=rates_fetcher)
+        waste = list(store.findings.find({"status": "OPEN", "monthlySaving": {"$gt": 0}}))
+        saving_usd = round(sum(w["monthlySaving"] for w in waste), 2)
+        saving_local = round(saving_usd * data["fxRate"], 2)
+        custom_offers = list(store.db["custom_offers"].find({"project": project}).sort("createdAt", -1))
+        for co in custom_offers:
+            co["monthlyLocal"] = round(float(co.get("monthlyUsd", 0)) * data["fxRate"], 2)
+        bdoc = store.budgets.find_one({"project": project}) or {"monthlyBudget": 10000, "alertThreshold": 0.85}
+        return render_template("rates.html", data=data, regions=live_rates.REGIONS,
+                               currencies=live_rates.CURRENCIES,
+                               saving_usd=saving_usd, saving_local=saving_local,
+                               custom_offers=custom_offers, budget_cfg=bdoc)
+
+    @app.route("/offers/add", methods=["POST"])
+    @login_required
+    def offer_add():
+        if user()["role"] not in ("analyst", "admin"):
+            abort(403)
+        if request.form.get("csrf") != session.get("csrf"):
+            abort(400)
+        sku = (request.form.get("sku") or "").strip()
+        provider = (request.form.get("provider") or "Azure").strip()
+        region = (request.form.get("region") or "eastasia").strip()
+        offer_type = (request.form.get("offerType") or "Custom Offer").strip()
+        note = (request.form.get("note") or "").strip()
+        try:
+            hourly = float(request.form.get("hourlyUsd") or 0)
+        except ValueError:
+            hourly = 0.0
+        if not sku or hourly <= 0:
+            flash("Please provide a valid SKU/offer name and hourly rate > 0.", "error")
+            return redirect(request.referrer or url_for("rates"))
+        offer_id = secrets.token_hex(6)
+        monthly = round(hourly * live_rates.HOURS_PER_MONTH, 2)
+        store.db["custom_offers"].insert_one({
+            "offerId": offer_id,
+            "project": project,
+            "provider": provider,
+            "sku": sku,
+            "region": region,
+            "offerType": offer_type,
+            "hourlyUsd": round(hourly, 4),
+            "monthlyUsd": monthly,
+            "note": note,
+            "addedBy": user()["name"],
+            "createdAt": clock.now_iso(),
+        })
+        flash(f"Tracked offer '{sku}' (${monthly:,.2f}/mo) added to your FinOps catalog.", "ok")
+        return redirect(request.referrer or url_for("rates"))
+
+    @app.route("/offers/delete", methods=["POST"])
+    @login_required
+    def offer_delete():
+        if user()["role"] not in ("analyst", "admin"):
+            abort(403)
+        if request.form.get("csrf") != session.get("csrf"):
+            abort(400)
+        oid = (request.form.get("offerId") or "").strip()
+        res = store.db["custom_offers"].delete_one({"offerId": oid, "project": project})
+        if res.deleted_count:
+            flash("Offer removed from your FinOps catalog.", "ok")
+        else:
+            flash("Offer not found.", "error")
+        return redirect(request.referrer or url_for("rates"))
+
+    @app.route("/finops/auto-adjust", methods=["POST"])
+    @login_required
+    def finops_auto_adjust():
+        if user()["role"] not in ("analyst", "admin"):
+            abort(403)
+        if request.form.get("csrf") != session.get("csrf"):
+            abort(400)
+        if request.form.get("final_confirm") != "yes":
+            flash("Final verification checkbox must be ticked before applying FinOps auto-adjustments.", "error")
+            return redirect(request.referrer or url_for("rates"))
+
+        applied = []
+        # Ensure base project data exists BEFORE applying custom budget or fixes
+        if any(request.form.get(k) == "1" for k in ("chk_rightsize", "chk_policies", "chk_rescan")):
+            if store.resources.count_documents({"project": project}) == 0:
+                datagen.generate(store, project)
+
+        # 1. Optional dynamic budget update (applied AFTER seeding so user's budget always wins)
+        if request.form.get("chk_budget") == "1":
+            try:
+                new_budget = float(request.form.get("monthlyBudget") or 0)
+            except ValueError:
+                new_budget = 0.0
+            if new_budget > 0:
+                store.budgets.update_one(
+                    {"project": project},
+                    {"$set": {"monthlyBudget": round(new_budget, 2), "alertThreshold": 0.85}},
+                    upsert=True,
+                )
+                applied.append(f"budget set to ${new_budget:,.0f}/mo")
+
+        # 2. Optional quick-fix / right-sizing optimization
+        if request.form.get("chk_rightsize") == "1":
+            datagen.apply_fixes(store, project, 1)
+            applied.append("Spot/right-sizing quick fixes applied")
+
+        # 3. Optional full tagging & governance policy enforcement
+        if request.form.get("chk_policies") == "1":
+            datagen.apply_fixes(store, project, 2)
+            applied.append("tagging & budget alert policies enforced")
+
+        # 4. Optional immediate FinOps re-scan
+        if request.form.get("chk_rescan") == "1":
+            res = scanner.run_scan(store, project, user()["name"])
+            applied.append(f"re-scanned (new score {res['score']}/100)")
+
+        # 5. Optional immediate cryptographic witness seal
+        if request.form.get("chk_seal") == "1":
+            s_out = sealer.seal_due(store, witness, settings.seal_grace_seconds, force=True)
+            applied.append(f"sealed {len(s_out)} batch(es)")
+
+        if applied:
+            flash("Verified FinOps Auto-Adjustment complete: " + " · ".join(applied) + ".", "ok")
+        else:
+            flash("No adjustment checkboxes were selected.", "error")
+        return redirect(request.referrer or url_for("dashboard"))
 
     @app.route("/integrity")
     @login_required
@@ -252,6 +410,9 @@ def create_app(store=None, witness=None, sources_factory=None, settings=None):
             "# HELP chainvault_events_total Total tamper-evident ledger events stored.",
             "# TYPE chainvault_events_total gauge",
             f"chainvault_events_total {total_events}",
+            "# HELP chainvault_live_api_fetches_total Total successful live public Azure API fetches.",
+            "# TYPE chainvault_live_api_fetches_total counter",
+            f"chainvault_live_api_fetches_total {live_rates.live_fetch_count()}",
         ]
         return Response("\n".join(lines) + "\n", mimetype="text/plain; version=0.0.4; charset=utf-8")
 
@@ -272,6 +433,16 @@ def create_app(store=None, witness=None, sources_factory=None, settings=None):
     @login_required
     def api_verify():
         return jsonify(verifier.verify_all(store, witness))
+
+    @app.route("/api/live-rates")
+    @login_required
+    def api_live_rates():
+        region = request.args.get("region", "eastasia")
+        currency = request.args.get("currency", "USD").upper()
+        refresh = request.args.get("refresh", "") in ("1", "true", "yes")
+        data = live_rates.get_live_cloud_rates(region=region, currency=currency,
+                                               force_refresh=refresh, fetcher=rates_fetcher)
+        return jsonify({k: v for k, v in data.items() if k != "_ts"})
 
     return app
 

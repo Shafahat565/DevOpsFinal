@@ -1,18 +1,109 @@
 {% extends "base.html" %}{% block content %}
-<h1>Dashboard</h1><p class="muted sub">Project <b>{{ project }}</b>{% if last %} · latest scan #{{ last.scanNo }} at {{ last.ts|tm }} UTC{% endif %}</p>
-{% if verify %}<div class="banner {{ 'ok' if verify.ok else 'bad' }}">{% if verify.ok %}✔ Integrity OK: {{ verify.layer2.ok }} sealed batch(es) and {{ verify.layer1.events }} events match the witness{% else %}✖ TAMPERING OR DAMAGE DETECTED: {{ verify.layer2.problems|length }} batch problem(s), {{ verify.layer1.issues|length }} chain issue(s). Open the Integrity page.{% endif %} <span class="muted" style="font-weight:400">· checked {{ verify.finishedAt|tm }}</span></div>
-{% else %}<div class="banner neutral">Integrity not verified yet in this session. Open the Integrity page and press “Verify now”.</div>{% endif %}
-{% if not last %}<div class="card"><h2>No scan yet</h2><p>Load the demo data, then run a scan.</p>{% include "_controls.html" %}</div>{% else %}
+<div class="tab-bar">
+  <a href="{{ url_for('dashboard') }}" class="on">Overview</a>
+  <a href="{{ url_for('findings') }}">FinOps Findings</a>
+  <a href="{{ url_for('costs') }}">Spending &amp; Allocation</a>
+  <a href="{{ url_for('rates') }}">Live Azure Rates</a>
+</div>
+
+<p class="muted sub">Project <b>{{ project }}</b>{% if last %} · latest scan #{{ last.scanNo }} at {{ last.ts|tm }} UTC{% endif %}</p>
+
+{% if verify %}
+<div class="banner {{ 'ok' if verify.ok else 'bad' }}">
+  {% if verify.ok %}✔ Integrity OK: {{ verify.layer2.ok }} sealed batch(es) and {{ verify.layer1.events }} events match the witness
+  {% else %}✖ TAMPERING OR DAMAGE DETECTED: {{ verify.layer2.problems|length }} batch problem(s), {{ verify.layer1.issues|length }} chain issue(s). Open the Integrity page.{% endif %}
+  <span class="muted" style="font-weight:400">· checked {{ verify.finishedAt|tm }}</span>
+</div>
+{% else %}
+<div class="banner neutral">Integrity not verified yet in this session. Open the Ledger Integrity page and press “Verify now”.</div>
+{% endif %}
+
+{% if not last %}
+<div class="card">
+  <h2>No scan yet</h2>
+  <p class="muted">Load the demo data, then run a scan to populate your FinOps dashboard, charts, and savings estimate.</p>
+  {% include "_controls.html" %}
+</div>
+{% else %}
 <div class="grid kpis">
-<div class="card" style="text-align:center">{{ gauge }}<div class="l muted">FinOps health score</div></div>
-<div class="card kpi"><div class="l">Spend this month</div><div class="v {{ 'red' if budget.variancePct>0 else 'green' }}">${{ '{:,.0f}'.format(budget.spent) }}</div><div class="l">forecast ${{ '{:,.0f}'.format(budget.forecast) }} vs budget ${{ '{:,.0f}'.format(budget.budget) }} ({{ '%+.0f'|format(budget.variancePct) }} %)</div></div>
-<div class="card kpi"><div class="l">Potential saving</div><div class="v green">${{ '{:,.0f}'.format(last.estimatedMonthlySaving) }}</div><div class="l">per month (estimate)</div></div>
-<div class="card kpi"><div class="l">Tag coverage</div><div class="v {{ 'green' if coverage>=90 else 'orange' }}">{{ coverage }} %</div><div class="l">goal: 90 % or more</div></div>
-<div class="card kpi"><div class="l">Open findings</div><div class="v navy">{{ last.open }}</div><div class="l">{{ last.bySeverity.High }} high · {{ last.bySeverity.Medium }} medium · {{ last.bySeverity.Low }} low</div></div></div>
-<div class="grid two" style="margin-top:14px">
-<div class="card"><h2>Score of the last scans</h2>{{ trend }}</div>
-<div class="card"><h2>Fix these first</h2><table><tr><th>Rule</th><th>Resource</th><th>Severity</th><th>Saving / mo</th></tr>
-{% for f in top %}<tr><td><a href="{{ url_for('hist', record=f.recordId) }}">{{ f.rule }}</a></td><td>{{ f.resource }}<div class="muted">{{ rules[f.rule].title }}</div></td><td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td><td>{% if f.monthlySaving %}${{ '%.0f'|format(f.monthlySaving) }}{% else %}-{% endif %}</td></tr>{% endfor %}</table>
-<p style="margin:10px 0 0"><a href="{{ url_for('findings') }}">All findings →</a></p></div></div>
-<div class="card" style="margin-top:14px"><h2>Demo controls</h2>{% include "_controls.html" %}</div>{% endif %}
+  <div class="card" style="text-align:center">
+    {{ gauge }}
+    <div class="l muted" style="margin-top:4px;font-weight:600">FinOps Health Score</div>
+  </div>
+
+  <div class="card kpi kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-icon {{ 'red' if budget.variancePct>0 else 'green' }}">$</span>
+      <span class="pill {{ 'OPEN' if budget.variancePct>0 else 'ok' }}">{{ '%+.0f'|format(budget.variancePct) }}% vs budget</span>
+    </div>
+    <div class="kpi-body">
+      <div>
+        <div class="l">Spend this month</div>
+        <div class="v {{ 'red' if budget.variancePct>0 else 'green' }}">${{ '{:,.0f}'.format(budget.spent) }}</div>
+        <div class="l">forecast ${{ '{:,.0f}'.format(budget.forecast) }} / ${{ '{:,.0f}'.format(budget.budget) }}</div>
+      </div>
+      <svg class="spark" viewBox="0 0 74 34" fill="none"><path d="M2 28 C16 24, 24 14, 38 18 C50 21, 58 8, 72 4" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/></svg>
+    </div>
+  </div>
+
+  <div class="card kpi kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-icon amber">★</span>
+      <span class="pill ok">Monthly Est.</span>
+    </div>
+    <div class="kpi-body">
+      <div>
+        <div class="l">Potential saving</div>
+        <div class="v green">${{ '{:,.0f}'.format(last.estimatedMonthlySaving) }}</div>
+        <div class="l"><a href="{{ url_for('rates') }}">Convert to PKR/EUR →</a></div>
+      </div>
+      <svg class="spark" viewBox="0 0 74 34" fill="none"><path d="M2 26 C18 28, 28 18, 42 15 C54 12, 62 6, 72 5" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/></svg>
+    </div>
+  </div>
+
+  <div class="card kpi kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-icon blue">%</span>
+      <span class="pill {{ 'ok' if coverage>=90 else 'warn' }}">Goal 90%+</span>
+    </div>
+    <div class="kpi-body">
+      <div>
+        <div class="l">Tag coverage</div>
+        <div class="v {{ 'green' if coverage>=90 else 'orange' }}">{{ coverage }} %</div>
+        <div class="l">{{ last.open }} open findings ({{ last.bySeverity.High }} high)</div>
+      </div>
+      <svg class="spark" viewBox="0 0 74 34" fill="none"><path d="M2 24 C16 26, 28 20, 40 16 C52 12, 62 10, 72 6" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round"/></svg>
+    </div>
+  </div>
+</div>
+
+<div class="grid two" style="margin-top:16px">
+  <div class="card">
+    <h2>Score trend across scans</h2>
+    {{ trend }}
+  </div>
+  <div class="card">
+    <h2>Fix these first (Highest Impact)</h2>
+    <table>
+      <thead><tr><th>Rule</th><th>Resource</th><th>Severity</th><th>Saving / mo</th></tr></thead>
+      <tbody>
+      {% for f in top %}
+      <tr>
+        <td><a href="{{ url_for('hist', record=f.recordId) }}"><code>{{ f.rule }}</code></a></td>
+        <td><strong>{{ f.resource }}</strong><div class="muted">{{ rules[f.rule].title }}</div></td>
+        <td><span class="pill {{ f.severity }}">{{ f.severity }}</span></td>
+        <td>{% if f.monthlySaving %}<strong>${{ '%.0f'|format(f.monthlySaving) }}</strong>{% else %}-{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p style="margin:12px 0 0"><a href="{{ url_for('findings') }}" style="font-weight:600">View all findings →</a></p>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Demo &amp; Pipeline Controls</h2>
+  {% include "_controls.html" %}
+</div>
+{% endif %}
 {% endblock %}

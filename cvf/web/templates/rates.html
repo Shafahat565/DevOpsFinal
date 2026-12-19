@@ -1,0 +1,219 @@
+{% extends "base.html" %}{% block content %}
+<div class="tab-bar">
+  <a href="{{ url_for('dashboard') }}">Overview</a>
+  <a href="{{ url_for('findings') }}">FinOps Findings</a>
+  <a href="{{ url_for('costs') }}">Spending &amp; Allocation</a>
+  <a href="{{ url_for('rates') }}" class="on">Live Rates &amp; Automation</a>
+</div>
+
+<h1>Live Cloud Offers, Catalog &amp; FinOps Auto-Adjustment</h1>
+<p class="muted sub">Fetch real-time Azure Retail Prices &amp; FX rates, add/delete custom tracked offers, and apply verified FinOps policy adjustments.</p>
+
+<div class="banner {{ 'ok' if data.isLive else 'warn' }}">
+  <strong>Status: {{ data.sourceStatus }}</strong> · Region: <strong>{{ data.regionLabel }}</strong> ({{ data.region }}) ·
+  Currency: <strong>{{ data.currency }}</strong> (1 USD = {{ data.fxRate }} {{ data.currency }}) ·
+  Updated: <code>{{ data.fetchedAt }}</code>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <form method="get" action="{{ url_for('rates') }}" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+    <label style="display:flex;flex-direction:column;gap:4px">
+      <span class="muted">Azure Region</span>
+      <select name="region">
+        {% for code, label in regions %}
+        <option value="{{ code }}" {{ 'selected' if code == data.region else '' }}>{{ label }} ({{ code }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label style="display:flex;flex-direction:column;gap:4px">
+      <span class="muted">Display Currency</span>
+      <select name="currency">
+        {% for code, info in currencies.items() %}
+        <option value="{{ code }}" {{ 'selected' if code == data.currency else '' }}>{{ code }} — {{ info[1] }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="ghost">Apply Filter</button>
+    <button type="submit" name="refresh" value="1" class="pri">Refresh Live API Now</button>
+    <a href="{{ url_for('api_live_rates', region=data.region, currency=data.currency) }}" class="btn ghost" target="_blank">Raw JSON API</a>
+  </form>
+</div>
+
+<div class="grid cols3" style="margin-bottom:16px">
+  <div class="card">
+    <h2>Cheapest Pay-As-You-Go VM</h2>
+    {% if data.cheapestPayg %}
+      <div style="font-size:24px;font-weight:800;color:#0D1117">{{ data.currencySymbol }}{{ '{:,.2f}'.format(data.cheapestPayg.monthlyLocal) }}<span class="muted" style="font-size:12px"> / mo</span></div>
+      <p class="muted" style="margin:6px 0 0"><code>{{ data.cheapestPayg.sku }}</code> (${{ '%.4f'|format(data.cheapestPayg.hourlyUsd) }}/hr × 730h)</p>
+    {% else %}<p class="muted">No Pay-As-You-Go data.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Best Spot Discount Offer</h2>
+    {% if data.cheapestSpot %}
+      <div style="font-size:24px;font-weight:800;color:#1A7F37">{{ data.currencySymbol }}{{ '{:,.2f}'.format(data.cheapestSpot.monthlyLocal) }}<span class="muted" style="font-size:12px"> / mo</span></div>
+      <p class="muted" style="margin:6px 0 0"><code>{{ data.cheapestSpot.sku }}</code> · Up to <strong>{{ data.spotDiscountPct }}%</strong> off</p>
+    {% else %}<p class="muted">No Spot offer in sample.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Your Potential FinOps Savings</h2>
+    <div style="font-size:24px;font-weight:800;color:#1D63ED">{{ data.currencySymbol }}{{ '{:,.2f}'.format(saving_local) }}<span class="muted" style="font-size:12px"> / mo</span></div>
+    <p class="muted" style="margin:6px 0 0">Open findings (${{ '{:,.2f}'.format(saving_usd) }} USD × {{ data.fxRate }} FX)</p>
+  </div>
+</div>
+
+<!-- ===== DYNAMIC FINOPS AUTO-ADJUSTMENT WITH FINAL VERIFICATION CHECKBOXES ===== -->
+{% if can('scan') %}
+<div class="grid cols2" style="margin-bottom:16px">
+  <div class="card">
+    <h2>Add Custom Cloud Offer to FinOps Catalog</h2>
+    <p class="muted" style="margin:0 0 10px">Manually register any cloud VM, Spot, Reserved, or negotiated vendor offer (or click <b>+ Track</b> on a live Azure row below).</p>
+    <form method="post" action="{{ url_for('offer_add') }}" style="display:grid;gap:10px">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label><span class="muted">Provider</span>
+          <select name="provider" style="width:100%;margin-top:4px">
+            <option value="Azure">Microsoft Azure</option>
+            <option value="AWS">Amazon AWS</option>
+            <option value="GCP">Google Cloud</option>
+            <option value="Private">Private / On-Prem</option>
+          </select>
+        </label>
+        <label><span class="muted">Offer Type</span>
+          <select name="offerType" style="width:100%;margin-top:4px">
+            <option value="Spot Deal">Spot Deal</option>
+            <option value="Reserved 1-Yr">Reserved 1-Yr</option>
+            <option value="Savings Plan">Savings Plan</option>
+            <option value="Pay-As-You-Go">Pay-As-You-Go</option>
+          </select>
+        </label>
+      </div>
+      <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px">
+        <label><span class="muted">SKU / Service Name</span>
+          <input name="sku" type="text" placeholder="e.g. Standard_B2s" required style="width:100%;margin-top:4px">
+        </label>
+        <label><span class="muted">Region</span>
+          <input name="region" type="text" value="{{ data.region }}" required style="width:100%;margin-top:4px">
+        </label>
+        <label><span class="muted">Hourly (USD)</span>
+          <input name="hourlyUsd" type="number" step="0.0001" min="0.0001" placeholder="0.0250" required style="width:100%;margin-top:4px">
+        </label>
+      </div>
+      <label><span class="muted">FinOps Justification / Note</span>
+        <input name="note" type="text" placeholder="e.g. Replace idle D4s_v5 dev VM with Spot B2s" style="width:100%;margin-top:4px">
+      </label>
+      <div><button type="submit" class="pri">+ Add Offer to Catalog</button></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>FinOps Auto-Adjustment Engine (Verified Execution)</h2>
+    <p class="muted" style="margin:0 0 8px">Select which dynamic FinOps policies &amp; rules to adjust, then tick the <b>Final Verification</b> checkbox before applying.</p>
+    <form method="post" action="{{ url_for('finops_auto_adjust') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="check-list">
+        <label class="check-item">
+          <input type="checkbox" name="chk_budget" value="1" checked>
+          <span><strong>Update Monthly Cloud Budget Policy:</strong> $<input name="monthlyBudget" type="number" step="100" min="500" value="{{ budget_cfg.monthlyBudget|int }}" style="width:105px;padding:3px 6px;margin-left:4px"> / mo (85% alert threshold)</span>
+        </label>
+        <label class="check-item">
+          <input type="checkbox" name="chk_rightsize" value="1" checked>
+          <span><strong>Apply Spot &amp; Right-Sizing Adjustments:</strong> Stop idle VMs &amp; clean unattached disks (Stage 1 fixes)</span>
+        </label>
+        <label class="check-item">
+          <input type="checkbox" name="chk_policies" value="1">
+          <span><strong>Enforce Full Tagging &amp; Budget Alert Governance:</strong> Auto-tag untagged resources (Stage 2 fixes)</span>
+        </label>
+        <label class="check-item">
+          <input type="checkbox" name="chk_rescan" value="1" checked>
+          <span><strong>Run Immediate FinOps Scan:</strong> Recalculate Health Score &amp; update live findings</span>
+        </label>
+        <label class="check-item">
+          <input type="checkbox" name="chk_seal" value="1">
+          <span><strong>Seal Ledger to Cryptographic Witness:</strong> Anchor updated audit trail immediately</span>
+        </label>
+      </div>
+      <label class="final-verify-box">
+        <input type="checkbox" name="final_confirm" value="yes" required>
+        <span>Final Verification: I confirm and approve applying the selected FinOps auto-adjustments to project <code>{{ project }}</code>.</span>
+      </label>
+      <button type="submit" class="green">Apply Verified Auto-Adjustments</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<!-- ===== MY TRACKED CUSTOM OFFERS CATALOG (ADD / DELETE) ===== -->
+<div class="card" style="margin-bottom:16px">
+  <h2>My Tracked FinOps Offers Catalog ({{ custom_offers|length }} saved)</h2>
+  <table>
+    <thead>
+      <tr><th>Provider</th><th>SKU / Offer</th><th>Region</th><th>Type</th><th>Monthly (USD)</th><th>Monthly ({{ data.currency }})</th><th>Note</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      {% for co in custom_offers %}
+      <tr>
+        <td><span class="pill info">{{ co.provider }}</span></td>
+        <td><code>{{ co.sku }}</code></td>
+        <td class="muted">{{ co.region }}</td>
+        <td><span class="pill {{ 'ok' if 'Spot' in co.offerType else 'warn' }}">{{ co.offerType }}</span></td>
+        <td>${{ '{:,.2f}'.format(co.monthlyUsd) }}</td>
+        <td><strong>{{ data.currencySymbol }}{{ '{:,.2f}'.format(co.monthlyLocal) }}</strong></td>
+        <td class="muted">{{ co.note or '—' }}</td>
+        <td>
+          {% if can('scan') %}
+          <form method="post" action="{{ url_for('offer_delete') }}" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="offerId" value="{{ co.offerId }}">
+            <button type="submit" class="red btn-sm">Delete</button>
+          </form>
+          {% else %}<span class="muted">Read-only</span>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="muted">No custom offers tracked yet. Add one above or click <b>+ Track</b> on any live Azure offer below.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- ===== LIVE AZURE PUBLIC API OFFERS TABLE ===== -->
+<div class="card">
+  <h2>Live Azure VM Offers &amp; Rates — {{ data.regionLabel }} ({{ data.offersCount }} live offers)</h2>
+  <table>
+    <thead>
+      <tr><th>SKU</th><th>Product Series</th><th>Offer Type</th><th>Hourly (USD)</th><th>Monthly (USD)</th><th>Monthly ({{ data.currency }})</th><th>Catalog</th></tr>
+    </thead>
+    <tbody>
+    {% for o in data.offers %}
+    <tr>
+      <td><code>{{ o.sku }}</code></td>
+      <td class="muted">{{ o.product }}</td>
+      <td><span class="pill {{ 'ok' if o.offerType == 'Spot Deal' else 'info' }}">{{ o.offerType }}</span></td>
+      <td>${{ '%.4f'|format(o.hourlyUsd) }}</td>
+      <td>${{ '{:,.2f}'.format(o.monthlyUsd) }}</td>
+      <td><strong>{{ data.currencySymbol }}{{ '{:,.2f}'.format(o.monthlyLocal) }}</strong></td>
+      <td>
+        {% if can('scan') %}
+        <form method="post" action="{{ url_for('offer_add') }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="provider" value="Azure">
+          <input type="hidden" name="sku" value="{{ o.sku }}">
+          <input type="hidden" name="region" value="{{ o.region }}">
+          <input type="hidden" name="offerType" value="{{ o.offerType }}">
+          <input type="hidden" name="hourlyUsd" value="{{ o.hourlyUsd }}">
+          <input type="hidden" name="note" value="Tracked from Live Azure Retail Prices API">
+          <button type="submit" class="ghost btn-sm">+ Track</button>
+        </form>
+        {% else %}<span class="muted">—</span>{% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">No live offers returned for this region.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted" style="margin:10px 0 0">
+    Live Sources: <code>{{ data.apis.azurePrices }}</code> &amp; <code>{{ data.apis.exchangeRates }}</code> (5-min TTL cache).
+  </p>
+</div>
+{% endblock %}

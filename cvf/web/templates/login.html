@@ -1,5 +1,73 @@
-{% extends "base.html" %}{% block content %}
-<div class="card login"><h1>ChainVault FinOps</h1><p class="muted">Sign in to continue</p>
-<form method="post"><label>Username</label><input name="username" autofocus><label>Password</label><input name="password" type="password">
-<button class="navy" type="submit">Sign in</button></form>
-<p class="muted" style="margin-top:14px">Demo accounts: analyst / analyst123, reviewer / reviewer123, admin / admin123</p></div>{% endblock %}
+{% extends "base.html" %}{% block auth_content %}
+<div class="auth-page">
+  <section class="auth-hero">
+    <div>
+      <div class="brand-wrap" style="padding:0">
+        <svg width="46" height="46" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="41" height="41" rx="9" fill="url(#cvAuthRect)" stroke="#38BDF8" stroke-width="1.5"/>
+          <rect x="12" y="12" width="20" height="20" rx="2.5" stroke="#60A5FA" stroke-width="1.4" stroke-opacity="0.8"/>
+          <circle cx="12" cy="12" r="4.3" fill="#0D1117" stroke="#FFFFFF" stroke-width="1.8" stroke-dasharray="2.4 1.5"/>
+          <circle cx="12" cy="12" r="1.6" fill="#38BDF8"/>
+          <circle cx="32" cy="12" r="4.3" fill="#0D1117" stroke="#7DD3FC" stroke-width="1.8" stroke-dasharray="2.4 1.5"/>
+          <circle cx="32" cy="12" r="1.6" fill="#FFFFFF"/>
+          <circle cx="12" cy="32" r="4.3" fill="#0D1117" stroke="#7DD3FC" stroke-width="1.8" stroke-dasharray="2.4 1.5"/>
+          <circle cx="12" cy="32" r="1.6" fill="#FFFFFF"/>
+          <circle cx="32" cy="32" r="4.3" fill="#0D1117" stroke="#FFFFFF" stroke-width="1.8" stroke-dasharray="2.4 1.5"/>
+          <circle cx="32" cy="32" r="1.6" fill="#38BDF8"/>
+          <rect x="19" y="19" width="6" height="6" rx="1.5" fill="#38BDF8"/>
+          <defs>
+            <linearGradient id="cvAuthRect" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#1D63ED"/><stop offset="1" stop-color="#0D1117"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div>
+          <span class="brand-name" style="font-size:21px">ChainVault FinOps</span>
+          <span class="brand-sub">CSC418 Cloud-Native DevOps</span>
+        </div>
+      </div>
+      <h1>Cloud Cost Intelligence &amp; Tamper-Evident Ledger</h1>
+      <p>Optimize cloud spending, fetch real-time Azure Retail Prices &amp; Spot discounts, and cryptographically seal every audit event.</p>
+      <div class="auth-feats">
+        <div class="auth-feat"><strong>Live Azure Retail Prices &amp; FX API</strong><span>Real-time VM rates, Spot savings &amp; USD/PKR/EUR/GBP conversion.</span></div>
+        <div class="auth-feat"><strong>8 Automated FinOps Rules + RBAC</strong><span>Role-based access (Admin, Analyst, Reviewer) with CSRF protection.</span></div>
+        <div class="auth-feat"><strong>Cryptographic Witness Integrity</strong><span>Hash-chained MongoDB replica set anchored to an independent Witness.</span></div>
+      </div>
+    </div>
+    <div style="font-size:12px;color:#94A3B8">COMSATS University Islamabad, Abbottabad Campus · DevOps for Cloud Computing</div>
+  </section>
+
+  <section class="auth-panel">
+    <div class="auth-box">
+      <h2>Sign in</h2>
+      <p class="muted" style="margin:0 0 14px">Enter your ChainVault FinOps credentials to continue.</p>
+      {% with msgs = get_flashed_messages(with_categories=true) %}
+        {% for c,m in msgs %}<div class="flash {{ c }}">{{ m }}</div>{% endfor %}
+      {% endwith %}
+      <form method="post" id="loginForm">
+        <label for="u">Username</label>
+        <input id="u" name="username" type="text" placeholder="e.g. admin" required autofocus>
+        <label for="p">Password</label>
+        <input id="p" name="password" type="password" placeholder="Enter password" required>
+        <button class="submit-btn" type="submit">Sign in</button>
+      </form>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+        <div class="muted" style="font-weight:600;margin-bottom:6px">Quick-fill demo accounts:</div>
+        <div class="demo-chips">
+          <button type="button" class="demo-chip" onclick="fillDemo('admin','admin123')">Admin</button>
+          <button type="button" class="demo-chip" onclick="fillDemo('analyst','analyst123')">Analyst</button>
+          <button type="button" class="demo-chip" onclick="fillDemo('reviewer','reviewer123')">Reviewer</button>
+        </div>
+        <p class="muted" style="margin:12px 0 0">New to ChainVault? <a href="{{ url_for('register') }}" style="font-weight:600">Create an account →</a></p>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+function fillDemo(u, p) {
+  document.getElementById('u').value = u;
+  document.getElementById('p').value = p;
+}
+</script>
+{% endblock %}
