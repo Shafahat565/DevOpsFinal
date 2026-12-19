@@ -1,9 +1,10 @@
 # =============================================================================
-# ChainVault FinOps — GitHub Actions CI/CD Pipeline
-# Aligns with CSC418 Chapters 2 & 7:
-#   - Every push & pull request runs automated pytest suite + Docker build check
-#   - Merges to main tag with commit SHA (immutable), push to Docker Hub,
-#     and optionally roll out to Kubernetes (AKS)
+# ChainVault FinOps — GitHub Actions CI/CD Pipeline (Hardened)
+# Fixes:
+#   - Never references secrets.* inside step `if:` conditions (GitHub Actions
+#     rejects `secrets.*` in `if:` with a 0-jobs parse error).
+#   - Passes secrets strictly via `env:` and checks them safely inside bash.
+#   - Adds `concurrency` control and an automated secret-hygiene gate.
 # =============================================================================
 
 name: ChainVault CI/CD Pipeline
@@ -14,13 +15,31 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
-    name: Build & Automated Tests
+    name: Build, Secret Hygiene & Automated Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
+
+      - name: Secret hygiene check (block committed secrets/keys)
+        run: |
+          set -euo pipefail
+          FORBIDDEN=$(git ls-files | grep -E '(^\.env$|^k8s/02-secret\.yaml$|\.pem$|\.key$|\.ppk$|kubeconfig)' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "::error::Forbidden secret/key files tracked in Git:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+          echo "Secret hygiene check passed."
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -38,8 +57,8 @@ jobs:
 
       - name: Verify Docker images build cleanly
         run: |
-          docker build -f Dockerfile -t chainvault-web:${{ github.sha }} .
-          docker build -f Dockerfile.witness -t chainvault-witness:${{ github.sha }} .
+          docker build -f Dockerfile -t "chainvault-web:${GITHUB_SHA}" .
+          docker build -f Dockerfile.witness -t "chainvault-witness:${GITHUB_SHA}" .
 
   release-and-deploy:
     name: Push Images & Deploy to Kubernetes
@@ -50,39 +69,51 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Log in to Docker Hub
-        if: ${{ secrets.DOCKER_USER != '' && secrets.DOCKER_TOKEN != '' }}
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USER }}
-          password: ${{ secrets.DOCKER_TOKEN }}
-
-      - name: Build & Push immutable commit-SHA images
-        if: ${{ secrets.DOCKER_USER != '' && secrets.DOCKER_TOKEN != '' }}
+      - name: Build & Push immutable commit-SHA images to Docker Hub
+        env:
+          DOCKER_USER: ${{ secrets.DOCKER_USER }}
+          DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
         run: |
+          set -euo pipefail
+          if [ -z "$DOCKER_USER" ] || [ -z "$DOCKER_TOKEN" ]; then
+            echo "DOCKER_USER / DOCKER_TOKEN not configured; skipping Docker Hub push."
+            exit 0
+          fi
+          printf '%s' "$DOCKER_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
+          trap 'docker logout || true' EXIT
+
           docker build -f Dockerfile \
-            -t ${{ secrets.DOCKER_USER }}/chainvault-web:${{ github.sha }} \
-            -t ${{ secrets.DOCKER_USER }}/chainvault-web:latest .
-          docker push ${{ secrets.DOCKER_USER }}/chainvault-web:${{ github.sha }}
-          docker push ${{ secrets.DOCKER_USER }}/chainvault-web:latest
+            -t "${DOCKER_USER}/chainvault-web:${GITHUB_SHA}" \
+            -t "${DOCKER_USER}/chainvault-web:latest" .
+          docker push "${DOCKER_USER}/chainvault-web:${GITHUB_SHA}"
+          docker push "${DOCKER_USER}/chainvault-web:latest"
 
           docker build -f Dockerfile.witness \
-            -t ${{ secrets.DOCKER_USER }}/chainvault-witness:${{ github.sha }} \
-            -t ${{ secrets.DOCKER_USER }}/chainvault-witness:latest .
-          docker push ${{ secrets.DOCKER_USER }}/chainvault-witness:${{ github.sha }}
-          docker push ${{ secrets.DOCKER_USER }}/chainvault-witness:latest
+            -t "${DOCKER_USER}/chainvault-witness:${GITHUB_SHA}" \
+            -t "${DOCKER_USER}/chainvault-witness:latest" .
+          docker push "${DOCKER_USER}/chainvault-witness:${GITHUB_SHA}"
+          docker push "${DOCKER_USER}/chainvault-witness:latest"
 
       - name: Deploy rolling update to Kubernetes (AKS)
-        if: ${{ secrets.KUBE_CONFIG_DATA != '' && secrets.DOCKER_USER != '' }}
+        env:
+          DOCKER_USER: ${{ secrets.DOCKER_USER }}
+          KUBE_CONFIG_DATA: ${{ secrets.KUBE_CONFIG_DATA }}
         run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG_DATA }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
+          set -euo pipefail
+          if [ -z "$KUBE_CONFIG_DATA" ] || [ -z "$DOCKER_USER" ]; then
+            echo "KUBE_CONFIG_DATA / DOCKER_USER not configured; skipping Kubernetes deploy."
+            exit 0
+          fi
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBE_CONFIG_DATA" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          trap 'rm -f "$HOME/.kube/config"' EXIT
+
           kubectl set image deployment/chainvault-web \
-            web=${{ secrets.DOCKER_USER }}/chainvault-web:${{ github.sha }} \
+            "web=${DOCKER_USER}/chainvault-web:${GITHUB_SHA}" \
             -n chainvault
           kubectl set image deployment/chainvault-witness \
-            witness=${{ secrets.DOCKER_USER }}/chainvault-witness:${{ github.sha }} \
+            "witness=${DOCKER_USER}/chainvault-witness:${GITHUB_SHA}" \
             -n chainvault
           kubectl rollout status deployment/chainvault-web -n chainvault --timeout=180s
           kubectl rollout status deployment/chainvault-witness -n chainvault --timeout=120s

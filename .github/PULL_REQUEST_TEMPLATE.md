@@ -4,10 +4,14 @@
 ## Related Issue
 <!-- Example: Closes #3 -->
 
+## Team Role & Circular Review Ring
+- **Author Role:** `[ ] M1 Leader/App  [ ] M2 Docker  [ ] M3 CI/CD  [ ] M4 Azure/K8s  [ ] M5 Monitoring/QA`
+- **Assigned Reviewer:** _(Ring: M1 -> M2 -> M3 -> M4 -> M5 -> M1)_ `@reviewer-github-username`
+
 ## Checklist (CSC418 DevOps Best Practices)
 - [ ] Branch created from up-to-date `main` (small, focused change)
 - [ ] Commit messages use imperative mood under 50 characters (e.g., `Add health endpoint`)
-- [ ] No passwords, tokens, `.env`, or secret files committed
-- [ ] Automated tests pass locally (`pytest -v`)
+- [ ] No passwords, tokens, `.env`, `.pem`/`.key`, kubeconfigs, or `k8s/02-secret.yaml` committed
+- [ ] Automated tests pass locally (`pytest -v` — 41+ passed)
 - [ ] Docker build succeeds cleanly (`docker build -t chainvault-web:test .`)
-- [ ] Reviewed by at least one teammate before merging into `main`
+- [ ] Reviewed and approved by assigned circular review partner before merging into `main`
