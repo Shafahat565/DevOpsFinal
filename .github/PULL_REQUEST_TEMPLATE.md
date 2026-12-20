@@ -11,7 +11,7 @@
 ## Checklist (CSC418 DevOps Best Practices)
 - [ ] Branch created from up-to-date `main` (small, focused change)
 - [ ] Commit messages use imperative mood under 50 characters (e.g., `Add health endpoint`)
-- [ ] No passwords, tokens, `.env`, `.pem`/`.key`, kubeconfigs, or `k8s/02-secret.yaml` committed
-- [ ] Automated tests pass locally (`pytest -v` — 41+ passed)
-- [ ] Docker build succeeds cleanly (`docker build -t chainvault-web:test .`)
+- [ ] No passwords, tokens, `.env`, `.pem`/`.key`, `id_rsa*`, kubeconfigs, or `k8s/02-secret.yaml` committed
+- [ ] Automated tests pass locally (`pytest -v` — 44 passed)
+- [ ] Docker builds succeed cleanly (`Dockerfile` and/or `Dockerfile.witness` if modified)
 - [ ] Reviewed and approved by assigned circular review partner before merging into `main`

@@ -37,15 +37,24 @@ Go to **Settings -> Secrets and variables -> Actions -> New repository secret**:
 2. Add Credentials (**Manage Jenkins -> Credentials -> System -> Global**):
    - ID `dockerhub-creds` (*Username with password*): Docker Hub username + Access Token.
    - ID `kubeconfig-file` (*Secret file*): your AKS kubeconfig file.
-3. Create a **Pipeline** job -> *Pipeline script from SCM* -> Git -> repo URL -> Script Path: `Jenkinsfile`.
+3. Create a **Multibranch Pipeline** job -> *Branch Sources: GitHub* -> repo URL -> Script Path: `Jenkinsfile` (required so `when { branch 'main' }` stages run on merges to `main`).
 4. Enable **GitHub hook trigger for GITScm polling** (plus Webhook `http://<JENKINS_IP>:8080/github-webhook/`), or rely on the built-in `pollSCM('H/5 * * * *')` fallback.
+
+> **Why every `sh` block starts with `#!/usr/bin/env bash`:** On Debian/Ubuntu Jenkins agents, `/bin/sh` is `dash`, which crashes on `set -euo pipefail`. Explicit `#!/usr/bin/env bash` ensures `pipefail` works reliably across Jenkins builds.
 
 ---
 
-## 4. Peer-Review Checklist (Member 3 -> Member 4: Cloud & K8s)
+## 4. Current Test & CI Status
+- Automated test suite: **44 `pytest` tests** across `tests/test_*.py` (`test_hashing` 5, `test_integrity` 16, `test_ledger` 7, `test_scanner` 7, `test_web` 8, `test_witness` 1).
+- Secret hygiene gate in both `.github/workflows/ci-cd.yml` and `Jenkinsfile` blocks `.env`, `k8s/02-secret.yaml`, `*.pem`, `*.key`, `*.ppk`, `id_rsa`, and `kubeconfig` at any path depth.
+- Job timeouts enabled (`timeout-minutes: 15` / `20` in GitHub Actions; `timeout(15m)` in Jenkins).
+
+---
+
+## 5. Peer-Review Checklist (Member 3 -> Member 4: Cloud & K8s)
 When Member 4 opens a PR touching `k8s/` or `infra/`, Member 3 verifies:
-- [ ] Every `Service.spec.selector` matches its `Deployment`/`StatefulSet` `template.metadata.labels`.
-- [ ] `k8s/02-secret.yaml` is **not** committed (only `k8s/02-secret.example.yaml` with placeholders).
-- [ ] `k8s/05-web.yaml` defines `resources.requests` and `limits` (required by `06-hpa.yaml`).
-- [ ] `livenessProbe` and `readinessProbe` point to `/health` on ports `5000` (web) and `9100` (witness).
-- [ ] `infra/azure-aks-setup.sh` and `infra/azure-vm-setup.sh` have no hardcoded passwords or tokens.
+- [x] Every `Service.spec.selector` matches its `Deployment`/`StatefulSet` `template.metadata.labels` (`mongodb`, `chainvault-witness`, `chainvault-web`).
+- [x] `k8s/02-secret.yaml` is **not** committed (only `k8s/02-secret.example.yaml` with placeholders).
+- [x] `k8s/05-web.yaml` defines `resources.requests` and `limits` (required by `06-hpa.yaml`).
+- [x] `livenessProbe` and `readinessProbe` point to `/health` on ports `5000` (web) and `9100` (witness).
+- [x] `infra/azure-aks-setup.sh` and `infra/azure-vm-setup.sh` use `set -euo pipefail` and contain no hardcoded passwords or tokens.
