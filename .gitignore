@@ -16,26 +16,29 @@ backups/
 logs/
 *.log
 *.db
+*.sqlite
+*.sqlite3
 *.db-journal
 *.db-wal
 *.db-shm
 
-# Secrets & credentials (NEVER commit real secrets)
+# Secrets, private keys & kubeconfigs (NEVER commit!)
 .env
 .env.*
 !.env.example
 k8s/02-secret.yaml
-kubeconfig
-*.kubeconfig
-.kube/
 *.pem
 *.key
+*.ppk
+*kubeconfig*
+.kube/
 id_rsa*
 *.tfstate
 *.tfstate.*
 
-# OS & editor files
-.DS_Store
-Thumbs.db
+# IDE & OS clutter
 .vscode/
 .idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% block auth_content %}
+<div class="auth-page">
+  <section class="auth-hero">
+    <div>
+      <div class="brand-wrap" style="padding:0">
+        <svg width="46" height="46" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="41" height="41" rx="9" fill="url(#cvRegRect)" stroke="#38BDF8" stroke-width="1.5"/>
+          <rect x="12" y="12" width="20" height="20" rx="2.5" stroke="#60A5FA" stroke-width="1.4" stroke-opacity="0.8"/>
+          <circle cx="12" cy="12" r="4.3" fill="#0D1117" stroke="#FFFFFF" stroke-width="1.8" stroke-dasharray="2.4 1.5"/>
+          <circle cx="12" cy="12" r="1.6" fill="#38BDF8"/>
+          <circle cx="32" cy="12" r="4.3" fill="#0D1117" stroke="#7DD3FC" stroke-width="1.8" stroke-dasharray="2.4 1.5"/>
+          <circle cx="32" cy="12" r="1.6" fill="#FFFFFF"/>
+          <circle cx="12" cy="32" r="4.3" fill="#0D1117" stroke="#7DD3FC" stroke-width="1.8" stroke-dasharray="2.4 1.5"/>
+          <circle cx="12" cy="32" r="1.6" fill="#FFFFFF"/>
+          <circle cx="32" cy="32" r="4.3" fill="#0D1117" stroke="#FFFFFF" stroke-width="1.8" stroke-dasharray="2.4 1.5"/>
+          <circle cx="32" cy="32" r="1.6" fill="#38BDF8"/>
+          <rect x="19" y="19" width="6" height="6" rx="1.5" fill="#38BDF8"/>
+          <defs>
+            <linearGradient id="cvRegRect" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#1D63ED"/><stop offset="1" stop-color="#0D1117"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div>
+          <span class="brand-name" style="font-size:21px">ChainVault FinOps</span>
+          <span class="brand-sub">Team Account Onboarding</span>
+        </div>
+      </div>
+      <h1>Create Your FinOps Team Account</h1>
+      <p>Passwords are salted and PBKDF2-SHA256 hashed in MongoDB. Choose Analyst (run scans &amp; seal) or Reviewer (audit &amp; verify).</p>
+    </div>
+    <div style="font-size:12px;color:#94A3B8">Least-privilege RBAC · Zero plaintext passwords</div>
+  </section>
+
+  <section class="auth-panel">
+    <div class="auth-box">
+      <h2>Create account</h2>
+      <p class="muted" style="margin:0 0 14px">Register a new user account in ChainVault FinOps.</p>
+      {% with msgs = get_flashed_messages(with_categories=true) %}
+        {% for c,m in msgs %}<div class="flash {{ c }}">{{ m }}</div>{% endfor %}
+      {% endwith %}
+      <form method="post">
+        <label for="ru">Username</label>
+        <input id="ru" name="username" type="text" minlength="3" placeholder="e.g. shafaqat" required autofocus>
+        <label for="rp">Password</label>
+        <input id="rp" name="password" type="password" minlength="6" placeholder="At least 6 characters" required>
+        <label for="rc">Confirm Password</label>
+        <input id="rc" name="confirm" type="password" minlength="6" placeholder="Re-enter password" required>
+        <label for="rr">Role</label>
+        <select id="rr" name="role">
+          <option value="analyst">Analyst (Load, Scan, Seal &amp; Verify)</option>
+          <option value="reviewer">Reviewer (Read-Only Audit &amp; Verify)</option>
+        </select>
+        <button class="submit-btn" type="submit">Create account &amp; Sign in</button>
+      </form>
+      <p class="muted" style="margin:14px 0 0">Already have an account? <a href="{{ url_for('login') }}" style="font-weight:600">Sign in →</a></p>
+    </div>
+  </section>
+</div>
+{% endblock %}

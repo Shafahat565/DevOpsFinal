@@ -3,7 +3,7 @@
 A small **cloud-cost (FinOps) best-practice checker** built on a **tamper-evident MongoDB database**.
 Course project for CSC316 Advance Database Systems.
 
-* The *app* is deliberately simple: 8 FinOps rules, a score, a savings estimate, 5 web pages.
+* The *app* is dynamic and production-ready: 8 FinOps rules, RBAC Login + User Registration (`/login`, `/register`), **6 web pages** including **Live Cloud Offers & Automation** (`/rates` & `/api/live-rates`) powered by free public APIs (Microsoft Azure Retail Prices + Open Exchange Rates), dynamic **Custom Offer CRUD** (add/delete offers), and a **Verified FinOps Auto-Adjustment Engine** with final confirmation checkboxes.
 * The *database* is the point: JSON-Schema validation, purpose-built indexes, aggregation pipelines (`$group`, `$lookup`),
   multi-document transactions, write/read concern `majority`, a replica set with a hidden time-delayed member,
   change streams, least-privilege roles, hash-chained append-only events, Merkle-tree batches anchored in a separate witness,

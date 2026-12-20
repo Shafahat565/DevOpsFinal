@@ -88,3 +88,101 @@ def test_health_and_prometheus_metrics(store, witness):
     assert "chainvault_up 1" in text
     assert "chainvault_http_requests_total" in text
     assert "chainvault_open_findings_total" in text
+    assert "chainvault_live_api_fetches_total" in text
+
+
+def test_live_cloud_rates_dashboard_and_fallback(store, witness):
+    from cvf.finops import live_rates
+    live_rates.clear_cache()
+
+    def mock_fetcher(url):
+        if "open.er-api.com" in url:
+            return {"rates": {"PKR": 280.0, "EUR": 0.92}}
+        return {
+            "Items": [
+                {"armSkuName": "Standard_B1s", "meterName": "B1s", "productName": "Virtual Machines BS Series",
+                 "type": "Consumption", "unitOfMeasure": "1 Hour", "retailPrice": 0.01},
+                {"armSkuName": "Standard_B2s", "meterName": "B2s Spot", "productName": "Virtual Machines BS Series",
+                 "type": "Consumption", "unitOfMeasure": "1 Hour", "retailPrice": 0.004},
+            ]
+        }
+
+    app = create_app(store=store, witness=witness, sources_factory=lambda: [], rates_fetcher=mock_fetcher)
+    c = app.test_client()
+    c.post("/login", data={"username": "analyst", "password": "analyst123"})
+
+    r_page = c.get("/rates?region=eastasia&currency=PKR&refresh=1")
+    assert r_page.status_code == 200
+    assert b"LIVE API" in r_page.data
+    assert b"Standard_B1s" in r_page.data
+    assert b"Spot Deal" in r_page.data
+
+    r_api = c.get("/api/live-rates?region=eastasia&currency=PKR")
+    assert r_api.status_code == 200
+    payload = r_api.get_json()
+    assert payload["isLive"] is True and payload["currency"] == "PKR" and payload["fxRate"] == 280.0
+    assert payload["offersCount"] == 2 and payload["spotDiscountPct"] == 60
+
+    # Verify graceful fallback when external API is unreachable
+    def broken_fetcher(_url):
+        raise OSError("network offline")
+
+    app_off = create_app(store=store, witness=witness, sources_factory=lambda: [], rates_fetcher=broken_fetcher)
+    c2 = app_off.test_client()
+    c2.post("/login", data={"username": "analyst", "password": "analyst123"})
+    r_fb = c2.get("/api/live-rates?region=eastus&currency=USD&refresh=1")
+    assert r_fb.status_code == 200
+    fb = r_fb.get_json()
+    assert fb["isLive"] is False and fb["sourceStatus"] == "FALLBACK SNAPSHOT" and fb["offersCount"] >= 4
+
+
+def test_user_registration_and_login(store, witness):
+    app = create_app(store=store, witness=witness, sources_factory=lambda: [])
+    c = app.test_client()
+    # Register a brand-new analyst account
+    r = c.post("/register", data={"username": "shafaqat", "password": "secret123", "confirm": "secret123", "role": "analyst"}, follow_redirects=True)
+    assert r.status_code == 200 and b"Welcome shafaqat" in r.data
+    # Log out and log back in with the new credentials
+    c.get("/logout")
+    r_login = c.post("/login", data={"username": "shafaqat", "password": "secret123"}, follow_redirects=False)
+    assert r_login.status_code == 302
+    # Duplicate username is cleanly rejected
+    c.get("/logout")
+    r_dup = c.post("/register", data={"username": "shafaqat", "password": "secret123", "confirm": "secret123", "role": "reviewer"})
+    assert b"already taken" in r_dup.data
+
+
+def test_custom_offers_crud_and_verified_auto_adjust(store, witness):
+    c, t = make_client(store, witness, "analyst")
+
+    # 1. Add custom offer
+    r_add = c.post("/offers/add", data={
+        "csrf": t, "provider": "Azure", "sku": "Standard_B2s_Spot",
+        "region": "eastasia", "offerType": "Spot Deal", "hourlyUsd": "0.015",
+        "note": "Dev cluster savings",
+    }, follow_redirects=True)
+    assert r_add.status_code == 200 and b"Standard_B2s_Spot" in r_add.data
+    saved = store.db["custom_offers"].find_one({"sku": "Standard_B2s_Spot"})
+    assert saved is not None and saved["monthlyUsd"] == 10.95
+
+    # 2. Delete custom offer
+    r_del = c.post("/offers/delete", data={"csrf": t, "offerId": saved["offerId"]}, follow_redirects=True)
+    assert r_del.status_code == 200 and b"Offer removed" in r_del.data
+    assert store.db["custom_offers"].find_one({"offerId": saved["offerId"]}) is None
+
+    # 3. Reviewer cannot add or auto-adjust (RBAC 403)
+    cr, tr = make_client(store, witness, "reviewer")
+    assert cr.post("/offers/add", data={"csrf": tr, "sku": "X", "hourlyUsd": "0.1"}).status_code == 403
+    assert cr.post("/finops/auto-adjust", data={"csrf": tr, "final_confirm": "yes"}).status_code == 403
+
+    # 4. Auto-adjust without Final Verification checkbox is blocked
+    r_no = c.post("/finops/auto-adjust", data={"csrf": t, "chk_budget": "1", "monthlyBudget": "8500"}, follow_redirects=True)
+    assert b"Final verification checkbox must be ticked" in r_no.data
+
+    # 5. Auto-adjust WITH Final Verification checkbox updates budget, applies fixes, and rescans
+    r_ok = c.post("/finops/auto-adjust", data={
+        "csrf": t, "chk_budget": "1", "monthlyBudget": "8500",
+        "chk_rightsize": "1", "chk_rescan": "1", "final_confirm": "yes",
+    }, follow_redirects=True)
+    assert r_ok.status_code == 200 and b"Verified FinOps Auto-Adjustment complete" in r_ok.data
+    assert store.budgets.find_one({"project": P})["monthlyBudget"] == 8500.0

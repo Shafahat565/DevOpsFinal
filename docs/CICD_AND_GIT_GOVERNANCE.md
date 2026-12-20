@@ -29,7 +29,7 @@ git add <files>
 git commit -m "Imperative message under 50 chars"
 git push -u origin feature/<role>-<short-task>
 ```
-Open a Pull Request on GitHub, complete the checklist in `.github/PULL_REQUEST_TEMPLATE.md`, wait for the **`Build & Automated Tests`** check to pass, get approval from your assigned reviewer, and merge.
+Open a Pull Request on GitHub, complete the checklist in `.github/PULL_REQUEST_TEMPLATE.md`, wait for the **`Build, Secret Hygiene & Automated Tests`** check to pass, get approval from your assigned reviewer, and merge.
 
 ---
 
@@ -41,7 +41,7 @@ Repository Owner (**Settings → Branches → Add branch protection rule**):
   - [x] **Require approvals:** `1`
 - [x] **Require status checks to pass before merging**
   - [x] **Require branches to be up to date before merging**
-  - Required check: **`Build & Automated Tests`** (from `.github/workflows/ci-cd.yml`)
+  - Required check: **`Build, Secret Hygiene & Automated Tests`** (from `.github/workflows/ci-cd.yml`)
 - [x] **Do not allow bypassing the above settings** *(recommended before final demo)*
 
 ---
@@ -49,13 +49,13 @@ Repository Owner (**Settings → Branches → Add branch protection rule**):
 ## 3. GitHub Actions CI/CD (`.github/workflows/ci-cd.yml`)
 
 ### Stages
-1. **`Build & Automated Tests`** (runs on every push to `main` and every PR targeting `main`):
-   - Secret hygiene check (fails if `.env`, `k8s/02-secret.yaml`, `*.pem`, `*.key`, or `id_rsa*` is tracked)
+1. **`Build, Secret Hygiene & Automated Tests`** (runs on every push to `main` and every PR targeting `main`):
+   - Secret hygiene check (fails if `.env`, `k8s/02-secret.yaml`, `*.pem`, `*.key`, `*.ppk`, `id_rsa*`, or kubeconfig files are tracked)
    - Python 3.11 + `requirements-dev.txt`
-   - `pytest -v --tb=short` (41 automated unit tests — Shift-Left gate)
+   - `pytest -v --tb=short` (44 automated unit tests — Shift-Left gate)
    - Docker build verification for both `Dockerfile` and `Dockerfile.witness`
 2. **`Push Images & Deploy to Kubernetes`** (runs only on push to `main` after Job 1 passes):
-   - Uses job-level `env:` for secrets (no `secrets.*` in step `if:` conditionals and no inline shell interpolation)
+   - Passes secrets through step-level `env:` and checks them in Bash (no `secrets.*` in step `if:` conditionals)
    - Tags images with the immutable Git commit SHA (`:<sha>`) plus `:latest`
    - Pushes to Docker Hub when `DOCKER_USER` and `DOCKER_TOKEN` are set
    - Performs a zero-downtime rolling update on AKS when `KUBE_CONFIG_DATA` is also set
@@ -86,11 +86,12 @@ On Windows PowerShell:
 ### Stages
 1. **Checkout** — computes `GIT_SHORT_SHA` and immutable `IMAGE_TAG` (`<sha>-<build#>`)
 2. **Secret Hygiene Check** — blocks any tracked secret or private key
-3. **Automated Tests (`pytest`)** — runs all 41 tests inside an isolated `.venv-ci`
+3. **Automated Tests (`pytest`)** — runs all 44 tests inside an isolated `.venv-ci`
 4. **Build Docker Images** — builds both `chainvault-web` and `chainvault-witness`
 5. **Push Images to Docker Hub** — runs on `main`/`master` using `dockerhub-creds` (`--password-stdin`)
 6. **Deploy to Kubernetes** — runs on `main`/`master` using `kubeconfig-file` rolling update
 - **`post.always`** — logs out of Docker and removes `.venv-ci` even if a stage fails
+- Jenkins shell blocks use Bash with `set -euo pipefail` so failures stop the pipeline reliably.
 
 ### Quick Jenkins Setup (Docker)
 ```bash

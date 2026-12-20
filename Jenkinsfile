@@ -1,6 +1,6 @@
 // =============================================================================
-// ChainVault FinOps — Declarative Jenkins CI/CD Pipeline
-// CSC418 Lab Final Requirement: Build, Test, Push, and Deploy stages.
+// ChainVault FinOps — Hardened Declarative Jenkins CI/CD Pipeline
+// CSC418 Lab Final: Secret Hygiene -> Pytest -> Docker Build -> Push -> K8s Deploy
 //
 // Required Jenkins Credentials (Manage Jenkins -> Credentials):
 //   - dockerhub-creds : Username with password (Docker Hub username + Access Token)
@@ -14,15 +14,14 @@ pipeline {
     agent any
 
     options {
+        timestamps()
+        timeout(time: 15, unit: 'MINUTES')
         disableConcurrentBuilds()
-        timeout(time: 20, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
     environment {
-        DOCKER_REPO_WEB     = "${env.DOCKER_USER ?: 'yourdockerhubuser'}/chainvault-web"
-        DOCKER_REPO_WITNESS = "${env.DOCKER_USER ?: 'yourdockerhubuser'}/chainvault-witness"
-        K8S_NAMESPACE       = 'chainvault'
+        K8S_NAMESPACE = 'chainvault'
     }
 
     triggers {
@@ -31,7 +30,7 @@ pipeline {
     }
 
     stages {
-        stage('1. Checkout') {
+        stage('1. Checkout & Metadata') {
             steps {
                 checkout scm
                 script {
@@ -44,10 +43,12 @@ pipeline {
 
         stage('2. Secret Hygiene Check') {
             steps {
-                sh '''
-                    if git ls-files | grep -Eq '(^|/)\\.env$|(^|/)k8s/02-secret\\.yaml$|\\.pem$|\\.key$|id_rsa'; then
-                        echo "ERROR: Forbidden secret or private key file is tracked in Git!"
-                        git ls-files | grep -E '(^|/)\\.env$|(^|/)k8s/02-secret\\.yaml$|\\.pem$|\\.key$|id_rsa'
+                sh '''#!/usr/bin/env bash
+                    set -euo pipefail
+                    FORBIDDEN=$(git ls-files | grep -E '(^|/)\\.env$|(^|/)k8s/02-secret\\.yaml$|\\.pem$|\\.key$|\\.ppk$|id_rsa|kubeconfig' || true)
+                    if [ -n "$FORBIDDEN" ]; then
+                        echo "ERROR: Forbidden secret/key files tracked in Git:"
+                        echo "$FORBIDDEN"
                         exit 1
                     fi
                     echo "Secret hygiene check passed."
@@ -57,7 +58,8 @@ pipeline {
 
         stage('3. Automated Tests (pytest)') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
+                    set -euo pipefail
                     python3 -m venv .venv-ci
                     . .venv-ci/bin/activate
                     python -m pip install --upgrade pip
@@ -69,9 +71,10 @@ pipeline {
 
         stage('4. Build Docker Images') {
             steps {
-                sh '''
-                    docker build -f Dockerfile -t "${DOCKER_REPO_WEB}:${IMAGE_TAG}" -t "${DOCKER_REPO_WEB}:latest" .
-                    docker build -f Dockerfile.witness -t "${DOCKER_REPO_WITNESS}:${IMAGE_TAG}" -t "${DOCKER_REPO_WITNESS}:latest" .
+                sh '''#!/usr/bin/env bash
+                    set -euo pipefail
+                    docker build -f Dockerfile -t "chainvault-web:${IMAGE_TAG}" -t "chainvault-web:latest" .
+                    docker build -f Dockerfile.witness -t "chainvault-witness:${IMAGE_TAG}" -t "chainvault-witness:latest" .
                 '''
             }
         }
@@ -89,12 +92,13 @@ pipeline {
                     usernameVariable: 'DH_USER',
                     passwordVariable: 'DH_TOKEN'
                 )]) {
-                    sh '''
+                    sh '''#!/usr/bin/env bash
+                        set -euo pipefail
                         printf '%s' "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
-                        docker tag "${DOCKER_REPO_WEB}:${IMAGE_TAG}" "${DH_USER}/chainvault-web:${IMAGE_TAG}"
-                        docker tag "${DOCKER_REPO_WEB}:latest" "${DH_USER}/chainvault-web:latest"
-                        docker tag "${DOCKER_REPO_WITNESS}:${IMAGE_TAG}" "${DH_USER}/chainvault-witness:${IMAGE_TAG}"
-                        docker tag "${DOCKER_REPO_WITNESS}:latest" "${DH_USER}/chainvault-witness:latest"
+                        docker tag "chainvault-web:${IMAGE_TAG}" "${DH_USER}/chainvault-web:${IMAGE_TAG}"
+                        docker tag "chainvault-web:latest" "${DH_USER}/chainvault-web:latest"
+                        docker tag "chainvault-witness:${IMAGE_TAG}" "${DH_USER}/chainvault-witness:${IMAGE_TAG}"
+                        docker tag "chainvault-witness:latest" "${DH_USER}/chainvault-witness:latest"
 
                         docker push "${DH_USER}/chainvault-web:${IMAGE_TAG}"
                         docker push "${DH_USER}/chainvault-web:latest"
@@ -117,7 +121,8 @@ pipeline {
                     usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DH_USER', passwordVariable: 'DH_TOKEN'),
                     file(credentialsId: 'kubeconfig-file', variable: 'KUBECONFIG')
                 ]) {
-                    sh '''
+                    sh '''#!/usr/bin/env bash
+                        set -euo pipefail
                         kubectl apply -f k8s/00-namespace.yaml
                         kubectl apply -f k8s/01-configmap.yaml
                         kubectl set image deployment/chainvault-web "web=${DH_USER}/chainvault-web:${IMAGE_TAG}" -n "${K8S_NAMESPACE}"
@@ -141,7 +146,7 @@ pipeline {
             echo "Pipeline succeeded! ChainVault FinOps (${env.IMAGE_TAG}) passed all gates."
         }
         failure {
-            echo "Pipeline failed! Fix the failing stage before merging or deploying."
+            echo "Pipeline failed! Check the failing stage logs before merging or deploying."
         }
     }
 }
