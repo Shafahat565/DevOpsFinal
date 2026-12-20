@@ -26,6 +26,7 @@ jobs:
   build-and-test:
     name: Build, Secret Hygiene & Automated Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
@@ -33,7 +34,7 @@ jobs:
       - name: Secret hygiene check (block committed secrets/keys)
         run: |
           set -euo pipefail
-          FORBIDDEN=$(git ls-files | grep -E '(^\.env$|^k8s/02-secret\.yaml$|\.pem$|\.key$|\.ppk$|kubeconfig)' || true)
+          FORBIDDEN=$(git ls-files | grep -E '(^|/)\.env$|(^|/)k8s/02-secret\.yaml$|\.pem$|\.key$|\.ppk$|id_rsa|kubeconfig' || true)
           if [ -n "$FORBIDDEN" ]; then
             echo "::error::Forbidden secret/key files tracked in Git:"
             echo "$FORBIDDEN"
@@ -52,7 +53,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Run automated pytest suite (41 tests)
+      - name: Run automated pytest suite (44 tests)
         run: pytest -v
 
       - name: Verify Docker images build cleanly
@@ -65,6 +66,7 @@ jobs:
     needs: build-and-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4

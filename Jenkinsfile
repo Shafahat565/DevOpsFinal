@@ -5,6 +5,8 @@
 // Required Jenkins Credentials (Manage Jenkins -> Credentials):
 //   - dockerhub-creds : Username with password (Docker Hub user + Access Token)
 //   - kubeconfig-file : Secret file (optional, for automated AKS deployment)
+//
+// Note: `when { branch 'main' }` requires a Multibranch Pipeline job.
 // =============================================================================
 
 pipeline {
@@ -40,9 +42,9 @@ pipeline {
 
         stage('2. Secret Hygiene Check') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
-                    FORBIDDEN=$(git ls-files | grep -E '(^\\.env$|^k8s/02-secret\\.yaml$|\\.pem$|\\.key$|\\.ppk$|kubeconfig)' || true)
+                    FORBIDDEN=$(git ls-files | grep -E '(^|/)\\.env$|(^|/)k8s/02-secret\\.yaml$|\\.pem$|\\.key$|\\.ppk$|id_rsa|kubeconfig' || true)
                     if [ -n "$FORBIDDEN" ]; then
                         echo "ERROR: Forbidden secret/key files tracked in Git:"
                         echo "$FORBIDDEN"
@@ -55,7 +57,7 @@ pipeline {
 
         stage('3. Automated Tests (pytest)') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
                     python3 -m venv .venv-ci
                     . .venv-ci/bin/activate
@@ -68,7 +70,7 @@ pipeline {
 
         stage('4. Build Docker Images') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
                     docker build -f Dockerfile -t "chainvault-web:${IMAGE_TAG}" -t "chainvault-web:latest" .
                     docker build -f Dockerfile.witness -t "chainvault-witness:${IMAGE_TAG}" -t "chainvault-witness:latest" .
@@ -89,7 +91,7 @@ pipeline {
                     usernameVariable: 'DH_USER',
                     passwordVariable: 'DH_TOKEN'
                 )]) {
-                    sh '''
+                    sh '''#!/usr/bin/env bash
                         set -euo pipefail
                         printf '%s' "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
                         docker tag "chainvault-web:${IMAGE_TAG}" "${DH_USER}/chainvault-web:${IMAGE_TAG}"
@@ -118,7 +120,7 @@ pipeline {
                     usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DH_USER', passwordVariable: 'DH_TOKEN'),
                     file(credentialsId: 'kubeconfig-file', variable: 'KUBECONFIG')
                 ]) {
-                    sh '''
+                    sh '''#!/usr/bin/env bash
                         set -euo pipefail
                         kubectl apply -f k8s/00-namespace.yaml
                         kubectl apply -f k8s/01-configmap.yaml
