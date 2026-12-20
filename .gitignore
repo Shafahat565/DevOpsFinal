@@ -33,3 +33,4 @@ k8s/02-secret.yaml
 *.swp
 .DS_Store
 Thumbs.db
+~$*

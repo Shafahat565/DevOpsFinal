@@ -14,11 +14,10 @@ from cvf.web.app import create_app
 
 
 def wait_for_mongo(max_attempts: int = 30, delay_seconds: float = 2.0) -> Store:
-    settings = get_settings()
     last_err = None
     for attempt in range(1, max_attempts + 1):
         try:
-            store = Store(settings=settings)
+            store = Store()
             store.client.admin.command("ping")
             print(f"[entrypoint] Connected to MongoDB on attempt {attempt}", flush=True)
             return store
@@ -42,7 +41,7 @@ def main():
         except Exception as exc:
             print(f"[entrypoint] init_db note: {exc}", flush=True)
         finally:
-            store.close()
+            store.client.close()
 
     print(f"[entrypoint] Starting ChainVault FinOps web app on http://{host}:{port}", flush=True)
     app = create_app()

@@ -30,7 +30,7 @@ spec:
       containers:
         - name: witness
           # Replace <DOCKER_USER> with your Docker Hub username before applying
-          image: <DOCKER_USER>/chainvault-witness:latest
+          image: shafahat565/chainvault-witness:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 9100
