@@ -22,6 +22,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 2. Copy application source code
 COPY cvf/ ./cvf/
 COPY scripts/ ./scripts/
+COPY witness/ ./witness/
 
 # 3. Create non-root user (least-privilege security practice) and writable backup folder
 RUN useradd --create-home --shell /bin/bash appuser \
