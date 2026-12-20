@@ -53,11 +53,28 @@ kubectl set image deployment/chainvault-web web=shafahat565/chainvault-web:1.0.0
 kubectl rollout undo deployment/chainvault-web -n chainvault
 ```
 
-### 2.4 Azure App Service Deployment — Reusable Anytime (WHERE: Browser — Azure Portal)
-1. **Basics Tab (`App Services -> + Create -> Web App`):** Subscription: `Azure for Students` | Resource Group: `csc418-chainvault-rg` | Publish: **Container** | OS: **Linux** | Region: `Southeast Asia` | Plan: **Free F1** (or Basic B1).
-2. **Container Tab:** Image Source: **Other container registries** | Access Type: **Public** | Registry URL: `https://index.docker.io` | Image & Tag: `shafahat565/chainvault-web:latest` | Port: **5000** | Startup Command: *Leave blank*.
-3. **Environment Variables & Test:** Add `CV_AUTO_INIT=false` (or hosted `CV_MONGO_URI`), click Apply, and verify `https://<app-name>.azurewebsites.net/health`.
-4. **Credit Protection (After Demo):** Delete `csc418-chainvault-rg` in Azure Portal or run `az group delete --name csc418-chainvault-rg --yes --no-wait`.
+### 2.4 Azure App Service — Already Done Once vs New Web App Checklist (~3 Min)
+
+**Already Done Once (Never Repeat):**
+- **GitHub:** `Shafahat565/DevOpsFinal`, `main` protection (owner bypass), and Secrets (`DOCKER_USER`, `DOCKER_TOKEN`).
+- **CI/CD:** `.github/workflows/ci-cd.yml` auto-runs Secret Hygiene + 44 `pytest` tests + pushes `:latest` & `:<sha>` to Docker Hub on `main`.
+- **App PaaS Mode:** `CV_AUTO_INIT=false` auto-starts embedded DB + Witness (`admin` / `admin123`).
+- **Local K8s ($0):** All 7 `k8s/` manifests & Screenshots `6.1`–`6.3` already completed.
+
+**Every Time You Create a New Azure Web App (WHERE: Browser — Azure Portal & Docker Hub):**
+1. **Create Web App (`App Services -> + Create -> Web App`):**
+   - **Basics:** `Azure for Students` | RG: `csc418-chainvault-rg` | **Container** | **Linux** | Plan: **Free F1** *(or Basic B1)*.
+   - **Container:** Other registries | **Public** | `https://index.docker.io` | **`shafahat565/chainvault-web:latest`** | Port **`5000`** | Startup: *blank*.
+2. **Environment Variables (`Settings -> Environment variables -> + Add -> Apply`):**
+   - `CV_AUTO_INIT` = `false`
+   - `WEBSITES_PORT` = `5000`
+3. **Auto-Deploy Webhook:**
+   - *Configuration -> General settings:* **SCM Basic Auth** = **On** -> **Save**.
+   - *Deployment Center -> Settings:* **Continuous deployment** = **On** -> **Save** -> copy **Webhook URL**.
+   - *Docker Hub (`shafahat565/chainvault-web` -> Webhooks):* replace old URL with new Webhook URL -> **Create**.
+4. **Test & Cleanup:**
+   - Open `https://<app>.azurewebsites.net/login` (`admin`/`admin123`) & `/health`.
+   - **Free F1:** keep running ($0). **Basic B1:** delete `csc418-chainvault-rg` after demo.
 
 ---
 
