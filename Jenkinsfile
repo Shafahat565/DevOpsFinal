@@ -3,10 +3,11 @@
 // CSC418 Lab Final: Secret Hygiene -> Pytest -> Docker Build -> Push -> K8s Deploy
 //
 // Required Jenkins Credentials (Manage Jenkins -> Credentials):
-//   - dockerhub-creds : Username with password (Docker Hub user + Access Token)
-//   - kubeconfig-file : Secret file (optional, for automated AKS deployment)
+//   - dockerhub-creds : Username with password (Docker Hub username + Access Token)
+//   - kubeconfig-file : Secret file (optional, for automated K8s deployment)
 //
-// Note: `when { branch 'main' }` requires a Multibranch Pipeline job.
+// Note: `branch 'main'` requires a Multibranch Pipeline job (or set a GitHub
+//       webhook trigger in job settings alongside the Poll SCM fallback below).
 // =============================================================================
 
 pipeline {
@@ -24,7 +25,7 @@ pipeline {
     }
 
     triggers {
-        // Poll SCM fallback when GitHub webhook cannot reach a local Jenkins server
+        // Poll SCM fallback when GitHub webhook cannot reach a local Jenkins instance
         pollSCM('H/5 * * * *')
     }
 
@@ -61,7 +62,7 @@ pipeline {
                     set -euo pipefail
                     python3 -m venv .venv-ci
                     . .venv-ci/bin/activate
-                    pip install --upgrade pip
+                    python -m pip install --upgrade pip
                     pip install -r requirements-dev.txt
                     pytest -v --tb=short
                 '''
@@ -137,12 +138,12 @@ pipeline {
     post {
         always {
             sh '''
-                docker logout || true
+                docker logout >/dev/null 2>&1 || true
                 rm -rf .venv-ci || true
             '''
         }
         success {
-            echo "Pipeline succeeded! ChainVault FinOps (${env.IMAGE_TAG}) passed all tests and built cleanly."
+            echo "Pipeline succeeded! ChainVault FinOps (${env.IMAGE_TAG}) passed all gates."
         }
         failure {
             echo "Pipeline failed! Check the failing stage logs before merging or deploying."

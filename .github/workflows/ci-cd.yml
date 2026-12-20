@@ -15,12 +15,12 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
-permissions:
-  contents: read
 
 jobs:
   build-and-test:
@@ -54,12 +54,22 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Run automated pytest suite (44 tests)
-        run: pytest -v
+        run: pytest -v --tb=short
 
       - name: Verify Docker images build cleanly
         run: |
           docker build -f Dockerfile -t "chainvault-web:${GITHUB_SHA}" .
           docker build -f Dockerfile.witness -t "chainvault-witness:${GITHUB_SHA}" .
+
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "### ChainVault CI Check"
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Ref: \`${{ github.ref }}\`"
+            echo "- Automated tests & Docker builds executed."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   release-and-deploy:
     name: Push Images & Deploy to Kubernetes
@@ -78,7 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$DOCKER_USER" ] || [ -z "$DOCKER_TOKEN" ]; then
-            echo "DOCKER_USER / DOCKER_TOKEN not configured; skipping Docker Hub push."
+            echo "::notice::Skipping Docker Hub push — configure DOCKER_USER and DOCKER_TOKEN repository secrets."
             exit 0
           fi
           printf '%s' "$DOCKER_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
@@ -103,13 +113,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$KUBE_CONFIG_DATA" ] || [ -z "$DOCKER_USER" ]; then
-            echo "KUBE_CONFIG_DATA / DOCKER_USER not configured; skipping Kubernetes deploy."
+            echo "::notice::Skipping AKS rollout — configure KUBE_CONFIG_DATA and DOCKER_USER repository secrets."
             exit 0
           fi
+          trap 'rm -f "$HOME/.kube/config"' EXIT
           mkdir -p "$HOME/.kube"
           printf '%s' "$KUBE_CONFIG_DATA" | base64 -d > "$HOME/.kube/config"
           chmod 600 "$HOME/.kube/config"
-          trap 'rm -f "$HOME/.kube/config"' EXIT
 
           kubectl set image deployment/chainvault-web \
             "web=${DOCKER_USER}/chainvault-web:${GITHUB_SHA}" \
