@@ -1,0 +1,71 @@
+<mxfile host="app.diagrams.net" modified="2026-12-21T02:45:00.000Z" agent="ChainVault" version="24.7.17">
+  <diagram id="chainvault-arch" name="ChainVault FinOps Architecture">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="920" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="hdr" value="ChainVault FinOps — Cloud-Native System &amp; DevOps Architecture" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#1F3864;fontColor=#FFFFFF;fontStyle=1;fontSize=18;strokeColor=#2E74B5;" vertex="1" parent="1">
+          <mxGeometry x="20" y="10" width="1540" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="z1" value="CLIENTS &amp; PUBLIC APIS" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#EDF4FB;strokeColor=#2E74B5;fontColor=#1F3864;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="20" y="80" width="280" height="440" as="geometry"/>
+        </mxCell>
+        <mxCell id="u1" value="Users &amp; Browser&#xa;HTTPS (:443) / HTTP (:5000)&#xa;Admin / Analyst / Reviewer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F172A;fontColor=#0F172A;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="45" y="130" width="230" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="api1" value="Free Public Cloud APIs&#xa;Azure Retail Prices API&#xa;Open Exchange Rates FX&#xa;(5-min TTL Cache + Fallback)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2E74B5;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="45" y="330" width="230" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="z2" value="CORE APPLICATION &amp; DATA LAYER (chainvault-net)" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#EDF4FB;strokeColor=#1F3864;fontColor=#1F3864;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="350" y="80" width="730" height="440" as="geometry"/>
+        </mxCell>
+        <mxCell id="web" value="Flask Web App (:5000)&#xa;8 FinOps Rules &amp; Score | RBAC Auth&#xa;Custom Offers CRUD &amp; Auto-Adjust&#xa;/health &amp; /metrics | Non-root: appuser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1F3864;fontColor=#0F172A;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="380" y="140" width="300" height="170" as="geometry"/>
+        </mxCell>
+        <mxCell id="mongo" value="MongoDB 7 Replica Set rs0 (:27017)&#xa;ACID Transactions &amp; Ledger&#xa;Named Vol: mongo_data / 2Gi PVC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F172A;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="740" y="130" width="310" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="witness" value="Witness Microservice (:9100)&#xa;HMAC Merkle Root Anchor (SQLite)&#xa;Non-root: witnessuser | 1Gi PVC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2E74B5;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="740" y="330" width="310" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="z3" value="OBSERVABILITY LAYER" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#EDF4FB;strokeColor=#2E74B5;fontColor=#1F3864;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1130" y="80" width="430" height="440" as="geometry"/>
+        </mxCell>
+        <mxCell id="prom" value="Prometheus (:9090)&#xa;10s Pull Scrape (web:5000/metrics)&#xa;prometheus.yml (:ro) | Vol: prometheus_data" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1F3864;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="130" width="370" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="graf" value="Grafana (:3000)&#xa;Auto-Provisioned 6-Panel Live Dashboard&#xa;Vol: grafana_data | provisioning (:ro)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F172A;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="330" width="370" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="z4" value="AUTOMATED CI/CD, CONTAINER REGISTRY &amp; CLOUD DEPLOYMENT" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#EDF4FB;strokeColor=#1F3864;fontColor=#1F3864;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="20" y="560" width="1540" height="310" as="geometry"/>
+        </mxCell>
+        <mxCell id="git" value="Git &amp; GitHub Repo&#xa;Shafahat565/DevOpsFinal&#xa;Protected main + Owner Bypass" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F172A;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="50" y="620" width="250" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci" value="GitHub Actions &amp; Jenkinsfile&#xa;Secrecy Check + 44 Pytest&#xa;Dual Docker Build + :SHA Push" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1F3864;fontColor=#0F172A;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="360" y="620" width="290" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="hub" value="Docker Hub Registry&#xa;shafahat565/chainvault-web&#xa;shafahat565/chainvault-witness&#xa;Webhook Auto-Deploy Active" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2E74B5;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="710" y="620" width="270" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="azure" value="Microsoft Azure App Service (PaaS — Live HTTPS)&#xa;Linux Container (:latest, Port 5000) | CV_AUTO_INIT=false | Webhook" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1F3864;fontColor=#0F172A;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1040" y="605" width="490" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="k8s" value="Kubernetes Orchestration (Docker Desktop K8s — $0)&#xa;7 YAMLs (k8s/00-06): 3 Replicas, Self-Healing, Rollback, HPA &amp; PVCs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F172A;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="1040" y="730" width="490" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="u1" target="web" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#1F3864;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="web" target="api1" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#2E74B5;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="web" target="mongo" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F172A;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="web" target="witness" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#2E74B5;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="prom" target="web" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#2E74B5;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="graf" target="prom" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#1F3864;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="git" target="ci" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#1F3864;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="ci" target="hub" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#1F3864;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="hub" target="azure" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#2E74B5;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="hub" target="k8s" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F172A;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
