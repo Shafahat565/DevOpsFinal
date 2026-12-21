@@ -3,8 +3,11 @@
 // CSC418 Lab Final: Secret Hygiene -> Pytest -> Docker Build -> Push -> K8s Deploy
 //
 // Required Jenkins Credentials (Manage Jenkins -> Credentials):
-//   - dockerhub-creds : Username with password (Docker Hub user + Access Token)
-//   - kubeconfig-file : Secret file (optional, for automated AKS deployment)
+//   - dockerhub-creds : Username with password (Docker Hub username + Access Token)
+//   - kubeconfig-file : Secret file (optional, for automated K8s deployment)
+//
+// Note: `branch 'main'` requires a Multibranch Pipeline job (or set a GitHub
+//       webhook trigger in job settings alongside the Poll SCM fallback below).
 // =============================================================================
 
 pipeline {
@@ -22,7 +25,7 @@ pipeline {
     }
 
     triggers {
-        // Poll SCM fallback when GitHub webhook cannot reach a local Jenkins server
+        // Poll SCM fallback when GitHub webhook cannot reach a local Jenkins instance
         pollSCM('H/5 * * * *')
     }
 
@@ -40,9 +43,9 @@ pipeline {
 
         stage('2. Secret Hygiene Check') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
-                    FORBIDDEN=$(git ls-files | grep -E '(^\\.env$|^k8s/02-secret\\.yaml$|\\.pem$|\\.key$|\\.ppk$|kubeconfig)' || true)
+                    FORBIDDEN=$(git ls-files | grep -E '(^|/)\\.env$|(^|/)k8s/02-secret\\.yaml$|\\.pem$|\\.key$|\\.ppk$|id_rsa|kubeconfig' || true)
                     if [ -n "$FORBIDDEN" ]; then
                         echo "ERROR: Forbidden secret/key files tracked in Git:"
                         echo "$FORBIDDEN"
@@ -55,11 +58,11 @@ pipeline {
 
         stage('3. Automated Tests (pytest)') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
                     python3 -m venv .venv-ci
                     . .venv-ci/bin/activate
-                    pip install --upgrade pip
+                    python -m pip install --upgrade pip
                     pip install -r requirements-dev.txt
                     pytest -v --tb=short
                 '''
@@ -68,7 +71,7 @@ pipeline {
 
         stage('4. Build Docker Images') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
                     docker build -f Dockerfile -t "chainvault-web:${IMAGE_TAG}" -t "chainvault-web:latest" .
                     docker build -f Dockerfile.witness -t "chainvault-witness:${IMAGE_TAG}" -t "chainvault-witness:latest" .
@@ -89,7 +92,7 @@ pipeline {
                     usernameVariable: 'DH_USER',
                     passwordVariable: 'DH_TOKEN'
                 )]) {
-                    sh '''
+                    sh '''#!/usr/bin/env bash
                         set -euo pipefail
                         printf '%s' "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
                         docker tag "chainvault-web:${IMAGE_TAG}" "${DH_USER}/chainvault-web:${IMAGE_TAG}"
@@ -118,7 +121,7 @@ pipeline {
                     usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DH_USER', passwordVariable: 'DH_TOKEN'),
                     file(credentialsId: 'kubeconfig-file', variable: 'KUBECONFIG')
                 ]) {
-                    sh '''
+                    sh '''#!/usr/bin/env bash
                         set -euo pipefail
                         kubectl apply -f k8s/00-namespace.yaml
                         kubectl apply -f k8s/01-configmap.yaml
@@ -135,12 +138,12 @@ pipeline {
     post {
         always {
             sh '''
-                docker logout || true
+                docker logout >/dev/null 2>&1 || true
                 rm -rf .venv-ci || true
             '''
         }
         success {
-            echo "Pipeline succeeded! ChainVault FinOps (${env.IMAGE_TAG}) passed all tests and built cleanly."
+            echo "Pipeline succeeded! ChainVault FinOps (${env.IMAGE_TAG}) passed all gates."
         }
         failure {
             echo "Pipeline failed! Check the failing stage logs before merging or deploying."

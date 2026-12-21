@@ -36,7 +36,7 @@ spec:
       containers:
         - name: web
           # Replace <DOCKER_USER> with your Docker Hub username before applying
-          image: <DOCKER_USER>/chainvault-web:latest
+          image: shafahat565/chainvault-web:latest
           imagePullPolicy: Always
           ports:
             - name: http

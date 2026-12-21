@@ -6,6 +6,8 @@ __pycache__/
 .venv-ci/
 venv/
 .pytest_cache/
+.coverage
+htmlcov/
 
 # Local runtime data & databases
 mongo-data/
@@ -16,6 +18,9 @@ logs/
 *.db
 *.sqlite
 *.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
 
 # Secrets, private keys & kubeconfigs (NEVER commit!)
 .env
@@ -26,6 +31,10 @@ k8s/02-secret.yaml
 *.key
 *.ppk
 *kubeconfig*
+.kube/
+id_rsa*
+*.tfstate
+*.tfstate.*
 
 # IDE & OS clutter
 .vscode/
@@ -33,3 +42,4 @@ k8s/02-secret.yaml
 *.swp
 .DS_Store
 Thumbs.db
+~$*
