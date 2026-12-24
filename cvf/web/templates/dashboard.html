@@ -38,7 +38,7 @@
     </div>
     <div class="kpi-body">
       <div>
-        <div class="l">Spend this month</div>
+        <div class="l">Spend this month::</div>
         <div class="v {{ 'red' if budget.variancePct>0 else 'green' }}">${{ '{:,.0f}'.format(budget.spent) }}</div>
         <div class="l">forecast ${{ '{:,.0f}'.format(budget.forecast) }} / ${{ '{:,.0f}'.format(budget.budget) }}</div>
       </div>
