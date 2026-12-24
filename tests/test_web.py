@@ -121,7 +121,7 @@ def test_live_cloud_rates_dashboard_and_fallback(store, witness):
     assert r_api.status_code == 200
     payload = r_api.get_json()
     assert payload["isLive"] is True and payload["currency"] == "PKR" and payload["fxRate"] == 280.0
-    assert payload["offersCount"] == 2 and payload["spotDiscountPct"] == 60
+    assert payload["azureLiveCount"] == 2 and payload["offersCount"] >= 40 and payload["spotDiscountPct"] == 60
 
     # Verify graceful fallback when external API is unreachable
     def broken_fetcher(_url):
@@ -186,3 +186,37 @@ def test_custom_offers_crud_and_verified_auto_adjust(store, witness):
     }, follow_redirects=True)
     assert r_ok.status_code == 200 and b"Verified FinOps Auto-Adjustment complete" in r_ok.data
     assert store.budgets.find_one({"project": P})["monthlyBudget"] == 8500.0
+
+
+def test_live_rates_multi_cloud_search_and_pagination(store, witness):
+    def broken_fetcher(_url):
+        raise OSError("offline")
+
+    app = create_app(store=store, witness=witness, sources_factory=lambda: [], rates_fetcher=broken_fetcher)
+    c = app.test_client()
+    c.post("/login", data={"username": "analyst", "password": "analyst123"})
+
+    # 1. Direct search for "EC2" finds AWS EC2 instances
+    r_ec2 = c.get("/rates?q=EC2&region=eastus&currency=USD")
+    assert r_ec2.status_code == 200
+    assert b"t3.micro" in r_ec2.data and b"AWS" in r_ec2.data
+
+    # 2. Provider filter (GCP) returns only GCP offers
+    r_gcp = c.get("/api/live-rates?provider=GCP&per_page=50")
+    assert r_gcp.status_code == 200
+    gcp_paged = r_gcp.get_json()["paged"]
+    assert gcp_paged["total"] >= 5
+    assert all(item["provider"] == "GCP" for item in gcp_paged["items"])
+
+    # 3. Category filter (Database) returns multi-cloud databases
+    r_db = c.get("/api/live-rates?category=Database&per_page=50")
+    db_paged = r_db.get_json()["paged"]
+    assert db_paged["total"] >= 4
+    assert all(item["category"] == "Database" for item in db_paged["items"])
+
+    # 4. Pagination returns distinct slices across page 1 and page 2
+    p1 = c.get("/api/live-rates?per_page=10&page=1").get_json()["paged"]
+    p2 = c.get("/api/live-rates?per_page=10&page=2").get_json()["paged"]
+    assert p1["totalPages"] >= 4 and len(p1["items"]) == 10 and len(p2["items"]) == 10
+    assert p1["items"][0]["sku"] != p2["items"][0]["sku"]
+

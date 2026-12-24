@@ -6,36 +6,90 @@
   <a href="{{ url_for('rates') }}" class="on">Live Rates &amp; Automation</a>
 </div>
 
-<h1>Live Cloud Offers, Catalog &amp; FinOps Auto-Adjustment</h1>
-<p class="muted sub">Fetch real-time Azure Retail Prices &amp; FX rates, add/delete custom tracked offers, and apply verified FinOps policy adjustments.</p>
+<h1>Live Multi-Cloud Rates, Search &amp; FinOps Auto-Adjustment</h1>
+<p class="muted sub">Compare real-time Azure Retail Prices &amp; multi-cloud benchmarks (AWS EC2/S3/RDS, GCP, Oracle OCI, DigitalOcean) with live FX conversion, instant search, provider filters &amp; pagination.</p>
 
 <div class="banner {{ 'ok' if data.isLive else 'warn' }}">
   <strong>Status: {{ data.sourceStatus }}</strong> · Region: <strong>{{ data.regionLabel }}</strong> ({{ data.region }}) ·
   Currency: <strong>{{ data.currency }}</strong> (1 USD = {{ data.fxRate }} {{ data.currency }}) ·
+  Catalog: <strong>{{ data.offersCount }} total offers</strong> ({{ data.azureLiveCount }} live Azure + multi-cloud) ·
   Updated: <code>{{ data.fetchedAt }}</code>
 </div>
 
+<!-- ===== SEARCH & MULTI-CLOUD FILTER BAR ===== -->
 <div class="card" style="margin-bottom:16px">
-  <form method="get" action="{{ url_for('rates') }}" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
-    <label style="display:flex;flex-direction:column;gap:4px">
-      <span class="muted">Azure Region</span>
-      <select name="region">
-        {% for code, label in regions %}
-        <option value="{{ code }}" {{ 'selected' if code == data.region else '' }}>{{ label }} ({{ code }})</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label style="display:flex;flex-direction:column;gap:4px">
-      <span class="muted">Display Currency</span>
-      <select name="currency">
-        {% for code, info in currencies.items() %}
-        <option value="{{ code }}" {{ 'selected' if code == data.currency else '' }}>{{ code }} — {{ info[1] }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="ghost">Apply Filter</button>
-    <button type="submit" name="refresh" value="1" class="pri">Refresh Live API Now</button>
-    <a href="{{ url_for('api_live_rates', region=data.region, currency=data.currency) }}" class="btn ghost" target="_blank">Raw JSON API</a>
+  <form method="get" action="{{ url_for('rates') }}" style="display:grid;gap:12px">
+    <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;align-items:end">
+      <label style="display:flex;flex-direction:column;gap:4px">
+        <span class="muted"><strong>Instant Search</strong> (type EC2, S3, RDS, B2s, Spot, GPU, GCP, Droplet...)</span>
+        <input type="text" name="q" value="{{ paged.q }}" placeholder="Search e.g. EC2, t3.micro, S3, Spot, Standard_B2s, RDS, GPU..." style="width:100%">
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px">
+        <span class="muted">Cloud Provider</span>
+        <select name="provider">
+          {% for code, label in providers %}
+          <option value="{{ code }}" {{ 'selected' if code == paged.provider else '' }}>{{ label }} ({{ paged.providerCounts.get(code, 0) }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px">
+        <span class="muted">Service Category</span>
+        <select name="category">
+          {% for code, label in categories %}
+          <option value="{{ code }}" {{ 'selected' if code == paged.category else '' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+      <label style="display:flex;flex-direction:column;gap:4px">
+        <span class="muted">Azure Region</span>
+        <select name="region">
+          {% for code, label in regions %}
+          <option value="{{ code }}" {{ 'selected' if code == data.region else '' }}>{{ label }} ({{ code }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px">
+        <span class="muted">Display Currency</span>
+        <select name="currency">
+          {% for code, info in currencies.items() %}
+          <option value="{{ code }}" {{ 'selected' if code == data.currency else '' }}>{{ code }} — {{ info[1] }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px">
+        <span class="muted">Rows / Page</span>
+        <select name="per_page">
+          {% for n in [10, 15, 25, 50] %}
+          <option value="{{ n }}" {{ 'selected' if n == paged.perPage else '' }}>{{ n }} per page</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="pri">Search &amp; Filter</button>
+      <a href="{{ url_for('rates', region=data.region, currency=data.currency) }}" class="btn ghost">Reset Filters</a>
+      <button type="submit" name="refresh" value="1" class="ghost">Refresh Live API</button>
+      <a href="{{ url_for('api_live_rates', region=data.region, currency=data.currency, provider=paged.provider, category=paged.category, q=paged.q, page=paged.page, per_page=paged.perPage) }}" class="btn ghost" target="_blank">Raw JSON API</a>
+    </div>
+
+    <!-- Quick Provider Tabs & One-Click Service Search Chips -->
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:6px;border-top:1px solid #e5e7eb">
+      <span class="muted" style="font-size:12px">Quick Providers:</span>
+      {% for code, label in providers %}
+      <a href="{{ url_for('rates', region=data.region, currency=data.currency, provider=code, category=paged.category, q=paged.q, per_page=paged.perPage, page=1) }}"
+         class="pill {{ 'ok' if paged.provider == code else 'info' }}"
+         style="text-decoration:none;cursor:pointer;{{ 'font-weight:700;outline:2px solid #1D63ED;' if paged.provider == code else '' }}">
+        {{ 'All' if code == 'ALL' else code }} ({{ paged.providerCounts.get(code, 0) }})
+      </a>
+      {% endfor %}
+      <span class="muted" style="font-size:12px;margin-left:8px">Try Quick Search:</span>
+      {% for chip in ['EC2', 'Spot', 'S3', 'RDS', 'GPU', 'Blob', 'Cloud SQL', 'Droplet'] %}
+      <a href="{{ url_for('rates', region=data.region, currency=data.currency, provider='ALL', category='ALL', q=chip, per_page=paged.perPage, page=1) }}"
+         class="pill {{ 'warn' if paged.q|lower == chip|lower else 'info' }}"
+         style="text-decoration:none;cursor:pointer">{{ chip }}</a>
+      {% endfor %}
+    </div>
   </form>
 </div>
 
@@ -61,12 +115,115 @@
   </div>
 </div>
 
+<!-- ===== LIVE MULTI-CLOUD OFFERS TABLE WITH PAGINATION ===== -->
+<div class="card" style="margin-bottom:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+    <h2 style="margin:0">
+      Multi-Cloud Rates Explorer — {{ data.regionLabel }}
+      <span class="muted" style="font-size:13px;font-weight:500">
+        (Showing {{ paged.startIdx }}–{{ paged.endIdx }} of {{ paged.total }} matching offers{% if paged.q %} for "<code>{{ paged.q }}</code>"{% endif %})
+      </span>
+    </h2>
+    <span class="muted" style="font-size:12px">Page <strong>{{ paged.page }}</strong> of <strong>{{ paged.totalPages }}</strong></span>
+  </div>
+
+  <div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Provider</th>
+        <th>Service</th>
+        <th>SKU / Tier</th>
+        <th>Product / Specification</th>
+        <th>Offer Type</th>
+        <th>Hourly (USD)</th>
+        <th>Monthly (USD)</th>
+        <th>Monthly ({{ data.currency }})</th>
+        <th>Catalog</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for o in paged['items'] %}
+    <tr>
+      <td>
+        <span class="pill {{ 'ok' if o.provider == 'Azure' else ('warn' if o.provider == 'AWS' else 'info') }}">{{ o.provider }}</span>
+      </td>
+      <td class="muted">{{ o.service }}</td>
+      <td><code>{{ o.sku }}</code></td>
+      <td class="muted">{{ o.product }}</td>
+      <td><span class="pill {{ 'ok' if 'Spot' in o.offerType else 'info' }}">{{ o.offerType }}</span></td>
+      <td>${{ '%.4f'|format(o.hourlyUsd) }}</td>
+      <td>${{ '{:,.2f}'.format(o.monthlyUsd) }}</td>
+      <td><strong>{{ data.currencySymbol }}{{ '{:,.2f}'.format(o.monthlyLocal) }}</strong></td>
+      <td>
+        {% if can('scan') %}
+        <form method="post" action="{{ url_for('offer_add') }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="provider" value="{{ o.provider }}">
+          <input type="hidden" name="sku" value="{{ o.sku }}">
+          <input type="hidden" name="region" value="{{ o.region }}">
+          <input type="hidden" name="offerType" value="{{ o.offerType }}">
+          <input type="hidden" name="hourlyUsd" value="{{ o.hourlyUsd }}">
+          <input type="hidden" name="note" value="Tracked from {{ o.provider }} {{ o.service }} ({{ o.source }})">
+          <button type="submit" class="ghost btn-sm">+ Track</button>
+        </form>
+        {% else %}<span class="muted">—</span>{% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr>
+      <td colspan="9" class="muted" style="text-align:center;padding:18px">
+        No cloud offers matched your filter/search.
+        <a href="{{ url_for('rates', region=data.region, currency=data.currency) }}">Reset all filters</a>.
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <!-- Pagination Controls -->
+  {% if paged.totalPages > 1 %}
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #e5e7eb">
+    <span class="muted" style="font-size:13px">
+      Showing <strong>{{ paged.startIdx }}–{{ paged.endIdx }}</strong> of <strong>{{ paged.total }}</strong> offers
+    </span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      {% if paged.hasPrev %}
+        <a class="btn ghost btn-sm" href="{{ url_for('rates', region=data.region, currency=data.currency, provider=paged.provider, category=paged.category, q=paged.q, per_page=paged.perPage, page=paged.page - 1) }}">&larr; Prev</a>
+      {% else %}
+        <span class="btn ghost btn-sm" style="opacity:0.45;pointer-events:none">&larr; Prev</span>
+      {% endif %}
+
+      {% for p in range(1, paged.totalPages + 1) %}
+        {% if p == 1 or p == paged.totalPages or (p >= paged.page - 2 and p <= paged.page + 2) %}
+          <a class="btn btn-sm {{ 'pri' if p == paged.page else 'ghost' }}"
+             href="{{ url_for('rates', region=data.region, currency=data.currency, provider=paged.provider, category=paged.category, q=paged.q, per_page=paged.perPage, page=p) }}">{{ p }}</a>
+        {% elif p == paged.page - 3 or p == paged.page + 3 %}
+          <span class="muted">…</span>
+        {% endif %}
+      {% endfor %}
+
+      {% if paged.hasNext %}
+        <a class="btn ghost btn-sm" href="{{ url_for('rates', region=data.region, currency=data.currency, provider=paged.provider, category=paged.category, q=paged.q, per_page=paged.perPage, page=paged.page + 1) }}">Next &rarr;</a>
+      {% else %}
+        <span class="btn ghost btn-sm" style="opacity:0.45;pointer-events:none">Next &rarr;</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <p class="muted" style="margin:10px 0 0;font-size:12px">
+    Live Sources: <code>{{ data.apis.azurePrices }}</code> &amp; <code>{{ data.apis.exchangeRates }}</code> (5-min TTL cache) + Multi-Cloud Reference Rates (AWS, GCP, Oracle OCI, DigitalOcean).
+  </p>
+</div>
+
 <!-- ===== DYNAMIC FINOPS AUTO-ADJUSTMENT WITH FINAL VERIFICATION CHECKBOXES ===== -->
 {% if can('scan') %}
 <div class="grid cols2" style="margin-bottom:16px">
   <div class="card">
     <h2>Add Custom Cloud Offer to FinOps Catalog</h2>
-    <p class="muted" style="margin:0 0 10px">Manually register any cloud VM, Spot, Reserved, or negotiated vendor offer (or click <b>+ Track</b> on a live Azure row below).</p>
+    <p class="muted" style="margin:0 0 10px">Manually register any cloud VM, Spot, Reserved, or negotiated vendor offer (or click <b>+ Track</b> on any cloud row above).</p>
     <form method="post" action="{{ url_for('offer_add') }}" style="display:grid;gap:10px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -75,6 +232,8 @@
             <option value="Azure">Microsoft Azure</option>
             <option value="AWS">Amazon AWS</option>
             <option value="GCP">Google Cloud</option>
+            <option value="Oracle">Oracle Cloud (OCI)</option>
+            <option value="DigitalOcean">DigitalOcean</option>
             <option value="Private">Private / On-Prem</option>
           </select>
         </label>
@@ -89,7 +248,7 @@
       </div>
       <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px">
         <label><span class="muted">SKU / Service Name</span>
-          <input name="sku" type="text" placeholder="e.g. Standard_B2s" required style="width:100%;margin-top:4px">
+          <input name="sku" type="text" placeholder="e.g. t3.medium or Standard_B2s" required style="width:100%;margin-top:4px">
         </label>
         <label><span class="muted">Region</span>
           <input name="region" type="text" value="{{ data.region }}" required style="width:100%;margin-top:4px">
@@ -99,7 +258,7 @@
         </label>
       </div>
       <label><span class="muted">FinOps Justification / Note</span>
-        <input name="note" type="text" placeholder="e.g. Replace idle D4s_v5 dev VM with Spot B2s" style="width:100%;margin-top:4px">
+        <input name="note" type="text" placeholder="e.g. Replace idle D4s_v5 dev VM with Spot B2s or EC2 t3.small" style="width:100%;margin-top:4px">
       </label>
       <div><button type="submit" class="pri">+ Add Offer to Catalog</button></div>
     </form>
@@ -143,7 +302,7 @@
 {% endif %}
 
 <!-- ===== MY TRACKED CUSTOM OFFERS CATALOG (ADD / DELETE) ===== -->
-<div class="card" style="margin-bottom:16px">
+<div class="card">
   <h2>My Tracked FinOps Offers Catalog ({{ custom_offers|length }} saved)</h2>
   <table>
     <thead>
@@ -170,50 +329,9 @@
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="muted">No custom offers tracked yet. Add one above or click <b>+ Track</b> on any live Azure offer below.</td></tr>
+      <tr><td colspan="8" class="muted">No custom offers tracked yet. Add one above or click <b>+ Track</b> on any live multi-cloud offer above.</td></tr>
       {% endfor %}
     </tbody>
   </table>
-</div>
-
-<!-- ===== LIVE AZURE PUBLIC API OFFERS TABLE ===== -->
-<div class="card">
-  <h2>Live Azure VM Offers &amp; Rates — {{ data.regionLabel }} ({{ data.offersCount }} live offers)</h2>
-  <table>
-    <thead>
-      <tr><th>SKU</th><th>Product Series</th><th>Offer Type</th><th>Hourly (USD)</th><th>Monthly (USD)</th><th>Monthly ({{ data.currency }})</th><th>Catalog</th></tr>
-    </thead>
-    <tbody>
-    {% for o in data.offers %}
-    <tr>
-      <td><code>{{ o.sku }}</code></td>
-      <td class="muted">{{ o.product }}</td>
-      <td><span class="pill {{ 'ok' if o.offerType == 'Spot Deal' else 'info' }}">{{ o.offerType }}</span></td>
-      <td>${{ '%.4f'|format(o.hourlyUsd) }}</td>
-      <td>${{ '{:,.2f}'.format(o.monthlyUsd) }}</td>
-      <td><strong>{{ data.currencySymbol }}{{ '{:,.2f}'.format(o.monthlyLocal) }}</strong></td>
-      <td>
-        {% if can('scan') %}
-        <form method="post" action="{{ url_for('offer_add') }}" class="inline">
-          <input type="hidden" name="csrf" value="{{ csrf }}">
-          <input type="hidden" name="provider" value="Azure">
-          <input type="hidden" name="sku" value="{{ o.sku }}">
-          <input type="hidden" name="region" value="{{ o.region }}">
-          <input type="hidden" name="offerType" value="{{ o.offerType }}">
-          <input type="hidden" name="hourlyUsd" value="{{ o.hourlyUsd }}">
-          <input type="hidden" name="note" value="Tracked from Live Azure Retail Prices API">
-          <button type="submit" class="ghost btn-sm">+ Track</button>
-        </form>
-        {% else %}<span class="muted">—</span>{% endif %}
-      </td>
-    </tr>
-    {% else %}
-    <tr><td colspan="7" class="muted">No live offers returned for this region.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  <p class="muted" style="margin:10px 0 0">
-    Live Sources: <code>{{ data.apis.azurePrices }}</code> &amp; <code>{{ data.apis.exchangeRates }}</code> (5-min TTL cache).
-  </p>
 </div>
 {% endblock %}

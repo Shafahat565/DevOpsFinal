@@ -171,8 +171,21 @@ def create_app(store=None, witness=None, sources_factory=None, settings=None, ra
         region = request.args.get("region", "eastasia")
         currency = request.args.get("currency", "USD").upper()
         refresh = request.args.get("refresh", "") in ("1", "true", "yes")
+        provider = request.args.get("provider", "ALL")
+        category = request.args.get("category", "ALL")
+        q = request.args.get("q", "")
+        try:
+            page = int(request.args.get("page", 1))
+        except ValueError:
+            page = 1
+        try:
+            per_page = int(request.args.get("per_page", 15))
+        except ValueError:
+            per_page = 15
         data = live_rates.get_live_cloud_rates(region=region, currency=currency,
                                                force_refresh=refresh, fetcher=rates_fetcher)
+        paged = live_rates.query_offers(data["offers"], provider=provider, category=category,
+                                        q=q, page=page, per_page=per_page)
         waste = list(store.findings.find({"status": "OPEN", "monthlySaving": {"$gt": 0}}))
         saving_usd = round(sum(w["monthlySaving"] for w in waste), 2)
         saving_local = round(saving_usd * data["fxRate"], 2)
@@ -180,8 +193,11 @@ def create_app(store=None, witness=None, sources_factory=None, settings=None, ra
         for co in custom_offers:
             co["monthlyLocal"] = round(float(co.get("monthlyUsd", 0)) * data["fxRate"], 2)
         bdoc = store.budgets.find_one({"project": project}) or {"monthlyBudget": 10000, "alertThreshold": 0.85}
-        return render_template("rates.html", data=data, regions=live_rates.REGIONS,
+        return render_template("rates.html", data=data, paged=paged,
+                               regions=live_rates.REGIONS,
                                currencies=live_rates.CURRENCIES,
+                               providers=live_rates.PROVIDERS,
+                               categories=live_rates.CATEGORIES,
                                saving_usd=saving_usd, saving_local=saving_local,
                                custom_offers=custom_offers, budget_cfg=bdoc)
 
@@ -440,9 +456,24 @@ def create_app(store=None, witness=None, sources_factory=None, settings=None, ra
         region = request.args.get("region", "eastasia")
         currency = request.args.get("currency", "USD").upper()
         refresh = request.args.get("refresh", "") in ("1", "true", "yes")
+        provider = request.args.get("provider", "ALL")
+        category = request.args.get("category", "ALL")
+        q = request.args.get("q", "")
+        try:
+            page = int(request.args.get("page", 1))
+        except ValueError:
+            page = 1
+        try:
+            per_page = int(request.args.get("per_page", 15))
+        except ValueError:
+            per_page = 15
         data = live_rates.get_live_cloud_rates(region=region, currency=currency,
                                                force_refresh=refresh, fetcher=rates_fetcher)
-        return jsonify({k: v for k, v in data.items() if k != "_ts"})
+        paged = live_rates.query_offers(data["offers"], provider=provider, category=category,
+                                        q=q, page=page, per_page=per_page)
+        out = {k: v for k, v in data.items() if k != "_ts"}
+        out["paged"] = paged
+        return jsonify(out)
 
     return app
 
